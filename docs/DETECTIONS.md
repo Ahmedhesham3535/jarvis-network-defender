@@ -28,7 +28,27 @@ TCP packets with SYN set and ACK not set
 
 ---
 
-## 2. ARP spoofing: T1557.002 Adversary-in-the-Middle: ARP Cache Poisoning
+## 2. Network sweep (host discovery): T1018 Remote System Discovery
+
+**Hypothesis:** Before attacking, an attacker maps which devices are alive (`nmap -sn`, `arp-scan`, apps like Fing). On a LAN, every "is this IP alive?" probe makes the scanner broadcast an ARP request (*who has 192.168.1.x?*). Broadcasts reach **every** device, so even a Wi-Fi laptop sees another device's sweep.
+
+**Logic:**
+```
+ARP requests (op = who-has)
+| stats dc(target_ip) by sender_mac   over a sliding 60-second window
+| where dc(target_ip) >= 30
+```
+- Severity: `low` (30–99 IPs), `medium` (100+).
+- Ignored: Jarvis's own device checks (this laptop's MAC) and the router's normal ARP upkeep.
+- 5-minute cooldown per device.
+
+**Why this rule exists:** the first live test used Fing's network scan from a phone. Jarvis stayed silent because a *sweep* isn't a *port scan*, and only the port-scan rule existed. That gap became this rule. A sweep usually comes before a port scan, so catching it gives earlier warning.
+
+**False positives:** your own discovery tools, network inventory apps, some smart-home hubs. A normal device asks for only a handful of IPs (mostly the router).
+
+---
+
+## 3. ARP spoofing: T1557.002 Adversary-in-the-Middle: ARP Cache Poisoning
 
 **Background:** ARP maps IP addresses to MAC addresses on a LAN and has no authentication. An attacker can broadcast "the router's IP is at *my* MAC". Victims then send their traffic through the attacker, who can read or change it.
 
@@ -46,7 +66,7 @@ TCP packets with SYN set and ACK not set
 
 ---
 
-## 3. New device on the network: T1200 Hardware Additions
+## 4. New device on the network: T1200 Hardware Additions
 
 **Hypothesis:** You can't protect what you don't know. Any device that has never been seen before deserves a look. It could be a guest's phone, a new IoT gadget, or someone who has your Wi-Fi password.
 
@@ -62,7 +82,7 @@ TCP packets with SYN set and ACK not set
 
 ---
 
-## 4. Cleartext protocol observations (captures)
+## 5. Cleartext protocol observations (captures)
 
 HTTP, FTP, Telnet, POP3, IMAP and similar protocols send data, sometimes credentials, unencrypted. Jarvis reports them as *observations* (not attacks) with advice. Known-benign cleartext is tuned out using `domains.py`, for example certificate revocation checks (OCSP) and Windows/Android connectivity checks.
 
@@ -74,6 +94,7 @@ HTTP, FTP, Telnet, POP3, IMAP and similar protocols send data, sometimes credent
 
 | Rule | How to trigger it | Expected |
 |---|---|---|
+| Network sweep | Fing → **Scan** (device list) from your phone, or `sudo nmap -sn 192.168.1.0/24` from Kali | `[LOW/MEDIUM] Network sweep (host discovery) · T1018` |
 | Port scan | From another machine you own (e.g. Kali in *bridged* mode): `nmap -sS <laptop-ip>` | `[MEDIUM/HIGH] Port scan · T1046` and a spoken alert |
 | New device | Connect a phone that Jarvis hasn't seen before, or turn Wi-Fi off and on with a new private MAC | `[LOW] New device on the network · T1200` |
 | ARP spoofing | From Kali: `sudo arpspoof -i eth0 -t <laptop-ip> <router-ip>` (dsniff), or Bettercap's `arp.spoof`. Stop it after a few seconds. | `[HIGH] ARP spoofing · T1557.002`: "Someone is impersonating your router." |

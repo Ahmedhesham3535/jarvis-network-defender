@@ -139,6 +139,29 @@ class LiveDetectorTests(unittest.TestCase):
         alerts = self.det.feed_arp(1010, "192.168.1.50", "00:11:22:33:44:51")
         self.assertIn("ARP change (possible spoofing)", [a["rule"] for a in alerts])
 
+    def test_network_sweep_detected(self):
+        phone = "da:11:22:33:44:55"
+        alerts = []
+        for i in range(2, 60):
+            alerts += self.det.feed_arp(5000 + i * 0.1, "192.168.1.9", phone, op=1, target=f"192.168.1.{i}")
+        sweep = [a for a in alerts if a["rule"] == "Network sweep (host discovery)"]
+        self.assertEqual(len(sweep), 1)                 # cooldown: one alert per sweep
+        self.assertEqual(sweep[0]["mitre_technique"], "T1018")
+        self.assertEqual(sweep[0]["distinct_targets"], 30)
+
+    def test_normal_arp_is_not_a_sweep(self):
+        alerts = []
+        for i in range(200):                            # a device asking for the router again and again
+            alerts += self.det.feed_arp(6000 + i, "192.168.1.9", "da:11:22:33:44:55", op=1, target="192.168.1.1")
+        self.assertNotIn("Network sweep (host discovery)", [a["rule"] for a in alerts])
+
+    def test_own_and_router_sweeps_ignored(self):
+        alerts = []
+        for i in range(2, 100):
+            alerts += self.det.feed_arp(7000, ME["ip"], ME["mac"], op=1, target=f"192.168.1.{i}")
+            alerts += self.det.feed_arp(7000, "192.168.1.1", ROUTER, op=1, target=f"192.168.1.{i}")
+        self.assertNotIn("Network sweep (host discovery)", [a["rule"] for a in alerts])
+
     def test_new_device_alert(self):
         alerts = self.det.feed_device(4000, "00:11:22:33:44:88", "192.168.1.88", hostname="Galaxy-S24")
         self.assertEqual(alerts[0]["rule"], "New device on the network")
@@ -166,6 +189,16 @@ class GuardianPacketTests(unittest.TestCase):
         self.g._handle(pkt)
         self.assertIn("ARP spoofing", [a["rule"] for a in self.alerts])
 
+    def test_arp_sweep_packets(self):
+        from scapy.all import ARP, Ether
+        phone = "da:11:22:33:44:56"
+        for i in range(2, 50):
+            pkt = Ether(src=phone, dst="ff:ff:ff:ff:ff:ff") / ARP(op=1, psrc="192.168.1.9", hwsrc=phone,
+                                                                  pdst=f"192.168.1.{i}")
+            pkt.time = 8000 + i * 0.05
+            self.g._handle(pkt)
+        self.assertIn("Network sweep (host discovery)", [a["rule"] for a in self.alerts])
+
     def test_syn_scan_packets(self):
         from scapy.all import IP, TCP, Ether
         for port in range(20, 50):
@@ -191,6 +224,17 @@ class GuardianPacketTests(unittest.TestCase):
         pkt.time = 1
         self.g._handle(pkt)
         self.assertEqual(self.g.packets, 1)
+
+
+class NoiseTests(unittest.TestCase):
+
+    def test_noise_words_ignored(self):
+        from jarvis.ears import is_noise
+        self.assertTrue(is_noise("the"))
+        self.assertTrue(is_noise("uh the"))
+        self.assertTrue(is_noise(""))
+        self.assertFalse(is_noise("scan my network"))
+        self.assertFalse(is_noise("stop"))
 
 
 class NetworkCommandTests(unittest.TestCase):

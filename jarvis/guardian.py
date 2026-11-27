@@ -20,6 +20,8 @@ Live rules (MITRE ATT&CK):
   - Port scan                          T1046      Network Service Discovery
   - ARP spoofing / poisoning           T1557.002  Adversary-in-the-Middle: ARP Cache Poisoning
   - New device on the network          T1200      Hardware Additions (unknown device joined)
+  - Network sweep (host discovery)     T1018      Remote System Discovery (one device asking
+                                                   "who has IP x?" for many addresses - e.g. nmap -sn, Fing)
 """
 
 import threading
@@ -35,6 +37,8 @@ from .netinfo import local_network, normalize_mac, safe_text, scan_range
 
 ALERT_COOLDOWN = 300          # don't repeat the same alert for 5 minutes
 IP_REASSIGN_AFTER = 600       # an old IP->MAC pairing unseen for 10 min is a normal DHCP reuse
+HOST_SWEEP_WINDOW = 60        # host discovery: distinct IPs asked for by one device ...
+HOST_SWEEP_THRESHOLD = 30     # ... within 60 s (a normal device asks for a handful)
 SWEEP_EVERY = 600             # active device check every 10 minutes while Guardian runs
 BPF_FILTER = ("arp or (udp and (port 67 or port 68)) or "
               "(tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn)")   # only what the rules need
@@ -52,6 +56,8 @@ class LiveDetector:
         self._arp: Dict[str, Dict] = {}                # ip -> {"mac", "ts"}
         self._trusted_gateway_mac: Optional[str] = None
         self._last_alert: Dict[tuple, float] = {}
+        self._who_has: Dict[str, deque] = defaultdict(deque)      # asker MAC -> (ts, target ip)
+        self._who_has_targets: Dict[str, Counter] = defaultdict(Counter)
         self._events = 0
 
     # ------------------------------------------------------------------ helpers
@@ -103,12 +109,16 @@ class LiveDetector:
 
     # ------------------------------------------------------------------ ARP: spoofing + new devices
 
-    def feed_arp(self, ts: float, ip: str, mac: str) -> List[Dict]:
-        """Every ARP packet says 'IP x is at MAC y'. Watch for those claims changing."""
+    def feed_arp(self, ts: float, ip: str, mac: str, op: Optional[int] = None,
+                 target: Optional[str] = None) -> List[Dict]:
+        """Every ARP packet says 'IP x is at MAC y'. Watch for those claims changing.
+        ARP requests (op 1, "who has <target>?") also reveal host-discovery sweeps."""
         mac = normalize_mac(mac)
-        if not ip or ip == "0.0.0.0" or not mac or mac == "00:00:00:00:00:00":
-            return []
         alerts = []
+        if op == 1 and target and mac and mac != "00:00:00:00:00:00":
+            alerts += self._host_sweep(ts, ip, mac, target)
+        if not ip or ip == "0.0.0.0" or not mac or mac == "00:00:00:00:00:00":
+            return alerts
         gateway = self.me.get("gateway")
 
         if ip == gateway and self._trusted_gateway_mac is None:
@@ -126,6 +136,33 @@ class LiveDetector:
 
         alerts += self.feed_device(ts, mac, ip, source="arp")
         return alerts
+
+    def _host_sweep(self, ts: float, ip: str, mac: str, target: str) -> List[Dict]:
+        """One device asking for many different IPs in a short time = a network sweep (T1018)."""
+        if mac == self.me.get("mac") or ip == self.me.get("gateway"):
+            return []          # Jarvis's own device checks, and the router's normal ARP upkeep
+        window, targets = self._who_has[mac], self._who_has_targets[mac]
+        window.append((ts, target))
+        targets[target] += 1
+        while window and ts - window[0][0] > HOST_SWEEP_WINDOW:
+            _, old = window.popleft()
+            targets[old] -= 1
+            if targets[old] == 0:
+                del targets[old]
+        if len(targets) < HOST_SWEEP_THRESHOLD or not self._cooldown_ok(("sweep", mac), ts):
+            return []
+        who = describe_device(self.inventory.devices.get(mac, {"mac": mac}), self.me)
+        duration = ts - window[0][0]
+        severity = "medium" if len(targets) >= 100 else "low"
+        return [make_alert(
+            "Network sweep (host discovery)", severity, "T1018", "Remote System Discovery", ip or "-", None,
+            f"{ip or mac} - {who} - asked for {len(targets)} different IP addresses "
+            f"{'in under a second' if duration < 1 else f'in {duration:.0f} seconds'}. "
+            "It is mapping which devices are alive on your network - usually the first step before "
+            "port-scanning the ones it finds.",
+            "If it's your own tool (Fing, nmap -sn, an inventory app) this is expected. If you don't know why "
+            "this device is sweeping, identify it in your router's client list and watch for a port scan next.",
+            ts, src_mac=mac, distinct_targets=len(targets))]
 
     def _spoof_alert(self, ts, ip, new_mac, old_mac, gateway: bool) -> Dict:
         who = describe_device(self.inventory.devices.get(new_mac, {"mac": new_mac}), self.me)
@@ -157,7 +194,7 @@ class LiveDetector:
         extra = " It uses a private random MAC, which is typical for phones." if new.get("random_mac") else ""
         return [make_alert(
             "New device on the network", "low", "T1200", "Hardware Additions", ip, None,
-            f"A device Jarvis has never seen joined your network ({who}), IP {ip or 'not assigned yet'}, "
+            f"A device Jarvis has never seen joined your network: {who}, IP {ip or 'not assigned yet'}, "
             f"MAC {new['mac']}.{extra}",
             "If you recognise it (a guest's phone, a new gadget), give it a name in Jarvis. If you don't, check "
             "your router's client list, and change the Wi-Fi password if it shouldn't be there.",
@@ -251,7 +288,8 @@ class Guardian:
             from .reader import to_event
             if ARP in pkt:
                 arp = pkt[ARP]
-                self._emit(self.detector.feed_arp(float(pkt.time), arp.psrc, arp.hwsrc))
+                self._emit(self.detector.feed_arp(float(pkt.time), arp.psrc, arp.hwsrc,
+                                                  op=int(arp.op), target=arp.pdst))
             elif DHCP in pkt and BOOTP in pkt:
                 self._emit(self._dhcp(pkt))
             else:

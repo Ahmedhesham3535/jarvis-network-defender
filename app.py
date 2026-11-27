@@ -849,7 +849,9 @@ class JarvisApp(ctk.CTk):
             spoken = {"Port scan": f"Alert, sir. Port scan detected from {alert['src_ip']}.",
                       "ARP spoofing": "Warning, sir. Someone is impersonating your router. "
                                       "Possible man in the middle attack.",
-                      "New device on the network": "A new device just joined your network."}
+                      "New device on the network": "A new device just joined your network.",
+                      "Network sweep (host discovery)": f"Heads up, sir. {alert['src_ip']} is sweeping "
+                                                        "the network, looking for devices."}
             self.voice.say(spoken.get(alert["rule"], f"Alert: {alert['rule']}."))
         if self.last_scan is not None:
             self.last_scan["devices"] = self.inventory.online()
@@ -929,6 +931,7 @@ class JarvisApp(ctk.CTk):
                       f"  Packets   {st['packets']:,} inspected",
                       f"  Alerts    {st['alerts']}",
                       "  Rules     port scan (T1046)",
+                      "            network sweep (T1018)",
                       "            ARP spoofing (T1557.002)",
                       "            new device (T1200)"]
             self.stat_packets.configure(text=f"{st['packets']:,}")

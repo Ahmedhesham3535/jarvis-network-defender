@@ -58,6 +58,15 @@ def extract_command(text: str):
     return False, ""
 
 
+# Vosk often turns background noise (fan, keyboard, music) into one short filler word.
+NOISE_WORDS = {"the", "a", "an", "uh", "um", "huh", "hmm", "mm", "oh", "ah", "and", "but", "i", "it"}
+
+
+def is_noise(text: str) -> bool:
+    words = text.lower().split()
+    return not words or (len(words) <= 2 and all(w in NOISE_WORDS for w in words))
+
+
 def is_stop_phrase(text: str) -> bool:
     """While Jarvis is talking, only "stop" / "Jarvis, stop" interrupts it."""
     words = text.lower().split()
@@ -209,8 +218,8 @@ class Ears:
                         self.on_state("wake")
                     if rec.AcceptWaveform(data):
                         text = json.loads(rec.Result()).get("text", "").strip()
-                        if not text:
-                            continue
+                        if is_noise(text):
+                            continue           # background noise heard as "the" - ignore
                         if self.mode == "push":
                             self.on_command(text)
                             break
@@ -226,7 +235,7 @@ class Ears:
                             self.on_state("wake")
                     else:
                         partial = json.loads(rec.PartialResult()).get("partial", "")
-                        if partial:
+                        if partial and not is_noise(partial):
                             heard_anything = True
                             self.on_partial(partial)
                     if self.mode == "push" and not heard_anything and time.time() - started > 8:

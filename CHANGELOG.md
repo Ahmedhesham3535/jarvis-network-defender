@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.2 — Polish after live tests (2026-11-27)
+- Live-tested on a home network: a phone's network sweep (T1018) and port scan (T1046) were both detected.
+- Speech recognition ignores background noise heard as filler words ("the", "uh").
+- Clearer alert wording ("in under a second", no doubled brackets).
+
+## v0.6.1 — Network sweep rule (2026-11-27)
+- New live rule: **network sweep / host discovery (T1018)**, one device asking ARP "who has?" for ≥ 30 IPs in 60 s.
+  Found during the first live test: a Fing network scan from a phone was not detected because only a port-scan rule existed.
+- `debug_guardian.bat` / `tools/sniff_debug.py`: captures everything for 60 s, replays it through the real detector and explains what the Wi-Fi card saw.
+
 ## v0.6.0 — Guardian (2026-11-27)
 - **Guardian mode:** live monitoring with scapy + Npcap (BPF-filtered to ARP, DHCP and TCP SYN).
   - Live port scan detection (T1046) with a cooldown

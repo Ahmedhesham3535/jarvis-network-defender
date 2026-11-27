@@ -4,9 +4,9 @@
 
 ![Python](https://img.shields.io/badge/python-3.11%2B%20(tested%203.14)-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-informational)
-![Tests](https://img.shields.io/badge/tests-72%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
-![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1557.002%20%7C%20T1200-red)
+![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1557.002%20%7C%20T1200-red)
 
 ![Jarvis in Guardian mode](docs/images/guardian.jpg)
 *Guardian mode: live monitoring of my home network. MAC addresses are blurred.*
@@ -19,7 +19,7 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 
 | Feature | What happens |
 |---|---|
-| 🛡 **Guardian mode** (live) | Watches the network in real time (scapy + Npcap) and **speaks up** when it detects a port scan, ARP spoofing / man-in-the-middle, or a new device joining the network. |
+| 🛡 **Guardian mode** (live) | Watches the network in real time (scapy + Npcap) and **speaks up** when it detects a port scan, a network sweep, ARP spoofing / man-in-the-middle, or a new device joining the network. |
 | 📡 **Who's on my Wi-Fi** | Scans *your own* private network, identifies every device (vendor lookup from the IEEE list, phone detection via private MACs, router/DHCP names), keeps an asset inventory, and flags devices it has never seen before. |
 | 🔍 **Capture analysis** | Analyzes `.pcap`/`.pcapng` files: top talkers, services, DNS, HTTPS sites (TLS SNI), cleartext HTTP/FTP/Telnet, and port scans. Produces a GREEN/AMBER/RED status, a spoken briefing, and an HTML report. |
 | 🧠 **AI analyst brain** | Answers questions about your traffic in plain English. Runs **local by default** (Ollama, `qwen3.5`); **Claude** (Haiku / Sonnet) is an optional opt-in cloud brain. |
@@ -36,6 +36,7 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 | Rule | MITRE ATT&CK | Logic (in Splunk terms) | Where |
 |---|---|---|---|
 | Port scan | **T1046** Network Service Discovery | `SYN without ACK \| stats dc(dest_port) by src, dest over a sliding 60 s \| where dc >= 20` | capture + live |
+| Network sweep (host discovery) | **T1018** Remote System Discovery | One device sends ARP "who has?" for ≥ 30 different IPs within 60 s. Visible to every host because ARP requests are broadcast. | live |
 | ARP spoofing of the router | **T1557.002** ARP Cache Poisoning | Another MAC claims the router's IP. The router's real MAC is learned from an **active check first**, so an attacker can't become the "truth". | live |
 | ARP change / IP conflict | **T1557.002** | The same IP flips to a different MAC within 10 minutes. A slower change counts as normal DHCP reuse and is ignored. | live |
 | New device on the network | **T1200** Hardware Additions | A MAC address not in the baseline inventory appears (via ARP, DHCP or a scan). | live + scan |
@@ -135,7 +136,7 @@ main.py             command-line analysis
 jarvis/
   reader.py         pcap / live packet → PacketEvent (only scapy touchpoint with guardian.py)
   detections.py     capture rules (port scan T1046)
-  guardian.py       live sensor + LiveDetector (T1046, T1557.002, T1200)
+  guardian.py       live sensor + LiveDetector (T1046, T1018, T1557.002, T1200)
   inventory.py      device inventory, ARP sweep, baseline / new-device logic
   netinfo.py        local network discovery, vendor lookup, scan guardrails
   analyzer.py       summary, observations, status, spoken briefing
@@ -146,7 +147,7 @@ jarvis/
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              72 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              77 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
 docs/               architecture, detections, security, changelog
 ```

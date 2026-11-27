@@ -1,0 +1,5 @@
+scapy
+customtkinter
+pyttsx3
+vosk
+sounddevice

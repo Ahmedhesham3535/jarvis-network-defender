@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Captured traffic can contain passwords and private data - never commit it
+captures/
+*.pcap
+*.pcapng
+*.cap
+
+# Jarvis output (alerts, error logs)
+output/
+
+# Secrets (API keys, Splunk tokens) - always environment variables or .env, never in code
+.env
+setup.log
+
+# Downloaded speech model
+models/
+
+# Update bundles, logs, editor folders
+*.tgz
+*.log
+.vscode/
+.idea/

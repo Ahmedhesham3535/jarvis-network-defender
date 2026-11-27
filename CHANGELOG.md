@@ -1,0 +1,39 @@
+# Changelog
+
+## v0.6.0 — Guardian (2026-11-27)
+- **Guardian mode:** live monitoring with scapy + Npcap (BPF-filtered to ARP, DHCP and TCP SYN).
+  - Live port scan detection (T1046) with a cooldown
+  - ARP spoofing detection (T1557.002); the router MAC is learned by an active check before passive traffic is trusted
+  - New device alerts (T1200) from ARP, DHCP (with hostname) and a 10-minute active check
+  - Spoken, rate-limited alerts; alert cards; live stats
+- **Device inventory ("who's on my Wi-Fi"):** ARP sweep restricted to small private ranges, IEEE vendor lookup, private-MAC (phone) detection, reverse-DNS names, baseline + new-device logic, stored in `output/devices.json`.
+- Voice/text commands: "scan my network", "guardian on", "stop watching".
+- The AI brain receives the live network state (as untrusted data).
+- Doctor checks network detection and live capture.
+- Fix: the speech recognizer no longer mistakes Jarvis's own voice for the user (chunks are tagged at record time, and the recognizer resets after Jarvis speaks).
+- 20 new tests, including real scapy ARP-spoof, SYN-scan and DHCP packets through the live handler.
+
+## v0.5.1 — Claude brain (2026-11-27)
+- Optional Claude Haiku / Sonnet brain: opt-in, key from environment variable only, fixed endpoint, streaming, privacy notice, key never in errors.
+
+## v0.5.0 — Jarvis voice (2026-11-27)
+- Neural British voice (Piper, offline) with SAPI/pyttsx3 fallback.
+- Streaming speech: sentences are spoken while the brain is still writing.
+- Interrupt with "Jarvis, stop", "stop", or the Talk button.
+- Sharper persona: composed British assistant and mentor.
+
+## v0.4 — Ears (2026-11-26)
+- Offline speech recognition (Vosk), wake word "Jarvis", push-to-talk, zip-slip-safe model download.
+- Windows SAPI voice via COM with the plain-text (no XML) flag.
+
+## v0.3 — Brain (2026-11-26)
+- Local AI brain via Ollama (localhost only), untrusted-data prompt-injection defense, keyword fallback.
+- Domain intelligence; tuning of safe-over-HTTP services (OCSP, connectivity checks).
+- `doctor.bat` diagnostics.
+
+## v0.2 — Analyst (2026-11-26)
+- DNS, TLS SNI and cleartext HTTP parsing; services, conversations, observations, GREEN/AMBER/RED status.
+- Spoken briefing and HTML report (escaped, CSP).
+
+## v0.1 — First detection (2026-11-26)
+- pcap reader, port scan rule (T1046), CIM-style JSONL alerts, dark GUI, offline voice, demo captures.

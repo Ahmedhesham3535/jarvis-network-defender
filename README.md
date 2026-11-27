@@ -7,6 +7,9 @@
 ![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1557.002%20%7C%20T1200-red)
+![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
+
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.6.2**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
 ![Jarvis in Guardian mode](docs/images/guardian.jpg)
 *Guardian mode: live monitoring of my home network. MAC addresses are blurred.*

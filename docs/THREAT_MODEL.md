@@ -1,4 +1,4 @@
-# Security design and threat model
+# Threat model and security design
 
 Jarvis processes attacker-controlled data (network traffic), runs with network-capture privileges, talks to an AI model, and can hold an API key. Each of those is an attack surface. This document lists the threats I considered and how the design handles them.
 

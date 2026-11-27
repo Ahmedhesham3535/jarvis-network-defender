@@ -76,7 +76,7 @@ The rules are pure Python over a small `PacketEvent` dataclass. They don't touch
 
 ## Security by design
 
-A security tool must not become the weakest link. Full threat model: [docs/SECURITY.md](docs/SECURITY.md).
+A security tool must not become the weakest link. Full threat model: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 - **Prompt-injection defense.** Domain names, HTTP paths and DHCP hostnames come from the network, which an attacker controls. They are wrapped in `<<<UNTRUSTED_CAPTURE_DATA>>>` blocks, and the model is told never to follow instructions inside them.
 - **The AI can't act.** The model only produces text. Actions (scan, Guardian on/off, analyze) are chosen by a fixed allowlist of keyword rules on *your* message, never by the model.

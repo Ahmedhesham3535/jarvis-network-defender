@@ -8,6 +8,8 @@ Everything runs locally: no web server, no open ports, nothing leaves the laptop
 import datetime
 import json
 import os
+import queue
+import sys
 import threading
 import traceback
 from tkinter import filedialog, messagebox
@@ -72,6 +74,11 @@ class JarvisApp(ctk.CTk):
 
     def __init__(self):
         super().__init__()
+        # Background threads (brain, ears, Guardian, scans) never touch the screen directly:
+        # they queue work here, and the main thread runs it every 50 ms. Calling Tk from
+        # other threads is unreliable - it once left "BRAIN: checking..." stuck forever.
+        self._ui_queue = queue.Queue()
+        self.after(50, self._drain_ui)
         ctk.set_appearance_mode("dark")
         self.title(f"JARVIS - Network Defense Assistant  v{__version__}")
         self.geometry("1240x820")
@@ -87,16 +94,16 @@ class JarvisApp(ctk.CTk):
         self.brain_poll_pending = False
         self.thinking = False
         self.reply_gen = 0          # bumps when you interrupt, so old answers stop speaking
-        self.ears = Ears(on_command=lambda t: self.after(0, self._voice_command, t),
-                         on_partial=lambda p: self.after(0, self._show_partial, p),
-                         on_state=lambda st: self.after(0, self._ears_state, st),
+        self.ears = Ears(on_command=lambda t: self._ui(self._voice_command, t),
+                         on_partial=lambda p: self._ui(self._show_partial, p),
+                         on_state=lambda st: self._ui(self._ears_state, st),
                          is_speaking=lambda: self.voice.speaking)
         self.ears_ready = False
         self.busy = False
         self.last_result = None
         # Network defence (v0.6): device inventory + live Guardian sensor
         self.inventory = Inventory(os.path.join(OUTPUT_DIR, "devices.json"))
-        self.guardian = Guardian(self.inventory, on_alert=lambda a: self.after(0, self._live_alert, a),
+        self.guardian = Guardian(self.inventory, on_alert=lambda a: self._ui(self._live_alert, a),
                                  log=self._log_from_thread)
         self.live_alerts = []
         self.last_scan = None
@@ -292,9 +299,9 @@ class JarvisApp(ctk.CTk):
         def work():
             try:
                 reply = self.brain.ask_stream(message, self.last_result, speak_sentence, extra_notes=notes)
-                self.after(0, self._brain_reply, reply, None, message)
+                self._ui(self._brain_reply, reply, None, message)
             except BrainError as exc:
-                self.after(0, self._brain_reply, None, exc, message)
+                self._ui(self._brain_reply, None, exc, message)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -355,9 +362,9 @@ class JarvisApp(ctk.CTk):
         # Runs in the background so the window stays responsive.
         try:
             result = analyze_capture(path, output_dir=OUTPUT_DIR, log=self._log_from_thread)
-            self.after(0, self._show_result, result)
+            self._ui(self._show_result, result)
         except Exception as exc:
-            self.after(0, self._show_error, exc)
+            self._ui(self._show_error, exc)
 
     def create_demos(self):
         try:
@@ -391,7 +398,7 @@ class JarvisApp(ctk.CTk):
     def check_voice(self):
         def report():
             self.voice.ready.wait(15)
-            self.after(0, self._voice_status)
+            self._ui(self._voice_status)
         threading.Thread(target=report, daemon=True).start()
 
     def _voice_status(self):
@@ -412,14 +419,14 @@ class JarvisApp(ctk.CTk):
             step = int(fraction * 4)
             if step != last["step"]:
                 last["step"] = step
-                self.after(0, self.log, f"Voice download: {fraction * 100:.0f}%")
+                self._ui(self.log, f"Voice download: {fraction * 100:.0f}%")
 
         def work():
             try:
                 download_piper_voice(progress)
-                self.after(0, self._voice_downloaded, None)
+                self._ui(self._voice_downloaded, None)
             except Exception as exc:
-                self.after(0, self._voice_downloaded, exc)
+                self._ui(self._voice_downloaded, exc)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -467,14 +474,14 @@ class JarvisApp(ctk.CTk):
             step = int(fraction * 4)
             if step != last["step"]:
                 last["step"] = step
-                self.after(0, self.log, f"Ears download: {fraction * 100:.0f}%")
+                self._ui(self.log, f"Ears download: {fraction * 100:.0f}%")
 
         def work():
             try:
                 download_model(progress, BEST_MODEL)
-                self.after(0, self._ears_downloaded, None)
+                self._ui(self._ears_downloaded, None)
             except Exception as exc:
-                self.after(0, self._ears_downloaded, exc)
+                self._ui(self._ears_downloaded, exc)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -555,8 +562,15 @@ class JarvisApp(ctk.CTk):
 
     def check_brain(self):
         self.brain_label.configure(text="BRAIN: checking…", text_color=MUTED)
-        threading.Thread(target=lambda: self.after(0, self._apply_brain_status, self.brain.status()),
-                         daemon=True).start()
+        def work():
+            try:
+                st = self.brain.status()
+            except Exception as exc:   # never leave the label stuck on "checking..."
+                st = {"ready": False, "running": False, "cloud": is_cloud(self.brain.model),
+                      "message": f"Brain check failed: {exc}"}
+            self._ui(self._apply_brain_status, st)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _apply_brain_status(self, st):
         self.brain_ready = st["ready"]
@@ -600,12 +614,12 @@ class JarvisApp(ctk.CTk):
             self.brain.warm_up()
             self.brain_warm = True
             where = "cloud" if is_cloud(self.brain.model) else "local"
-            self.after(0, lambda: self.brain_label.configure(text=f"BRAIN: {self.brain.model} ({where})  ●",
+            self._ui(lambda: self.brain_label.configure(text=f"BRAIN: {self.brain.model} ({where})  ●",
                                                              text_color=GREEN))
-            self.after(0, self.log, "Brain online and loaded. Talk to me in the box below.")
+            self._ui(self.log, "Brain online and loaded. Talk to me in the box below.")
         except BrainError as exc:
-            self.after(0, self.log, f"Brain warm-up failed: {exc}")
-            self.after(0, lambda: self.brain_label.configure(text="BRAIN: error (keyword mode)", text_color=AMBER))
+            self._ui(self.log, f"Brain warm-up failed: {exc}")
+            self._ui(lambda: self.brain_label.configure(text="BRAIN: error (keyword mode)", text_color=AMBER))
             self.brain_ready = False
 
     def _choose_model(self, choice):
@@ -640,14 +654,14 @@ class JarvisApp(ctk.CTk):
             last["key"] = key
             text = f"Brain download ({part}): {fraction * 100:.0f}%" if fraction is not None else \
                 f"Brain download: {part}…"
-            self.after(0, self.log, text)
+            self._ui(self.log, text)
 
         def work():
             try:
                 self.brain.pull(progress)
-                self.after(0, self._brain_downloaded, None)
+                self._ui(self._brain_downloaded, None)
             except BrainError as exc:
-                self.after(0, self._brain_downloaded, exc)
+                self._ui(self._brain_downloaded, exc)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -764,9 +778,9 @@ class JarvisApp(ctk.CTk):
         def work():
             try:
                 result = scan_network(self.inventory, log=self._log_from_thread)
-                self.after(0, self._scan_done, result, None)
+                self._ui(self._scan_done, result, None)
             except Exception as exc:   # noqa: BLE001 - shown to the user
-                self.after(0, self._scan_done, None, exc)
+                self._ui(self._scan_done, None, exc)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -800,9 +814,9 @@ class JarvisApp(ctk.CTk):
             def work():
                 try:
                     net = self.guardian.start()
-                    self.after(0, self._guardian_started, net, None)
+                    self._ui(self._guardian_started, net, None)
                 except Exception as exc:   # noqa: BLE001
-                    self.after(0, self._guardian_started, None, exc)
+                    self._ui(self._guardian_started, None, exc)
 
             threading.Thread(target=work, daemon=True).start()
         else:
@@ -851,7 +865,11 @@ class JarvisApp(ctk.CTk):
                                       "Possible man in the middle attack.",
                       "New device on the network": "A new device just joined your network.",
                       "Network sweep (host discovery)": f"Heads up, sir. {alert['src_ip']} is sweeping "
-                                                        "the network, looking for devices."}
+                                                        "the network, looking for devices.",
+                      "Password guessing": f"Sir, someone at {alert['src_ip']} keeps trying to log in "
+                                           f"to {alert.get('service', 'a login service')}. Possible password guessing.",
+                      "Brute force": f"Warning, sir. Brute force attack on {alert.get('service', 'a login service')} "
+                                     f"from {alert['src_ip']}."}
             self.voice.say(spoken.get(alert["rule"], f"Alert: {alert['rule']}."))
         if self.last_scan is not None:
             self.last_scan["devices"] = self.inventory.online()
@@ -932,6 +950,7 @@ class JarvisApp(ctk.CTk):
                       f"  Alerts    {st['alerts']}",
                       "  Rules     port scan (T1046)",
                       "            network sweep (T1018)",
+                      "            brute force (T1110)",
                       "            ARP spoofing (T1557.002)",
                       "            new device (T1200)"]
             self.stat_packets.configure(text=f"{st['packets']:,}")
@@ -987,8 +1006,24 @@ class JarvisApp(ctk.CTk):
         self.details.insert("end", text)
         self.details.configure(state="disabled")
 
+    def _ui(self, fn, *args):
+        """Thread-safe: run fn(*args) on the main (screen) thread."""
+        self._ui_queue.put((fn, args))
+
+    def _drain_ui(self):
+        try:
+            while True:
+                fn, args = self._ui_queue.get_nowait()
+                try:
+                    fn(*args)
+                except Exception:
+                    self.report_callback_exception(*sys.exc_info())
+        except queue.Empty:
+            pass
+        self.after(50, self._drain_ui)
+
     def _log_from_thread(self, message):
-        self.after(0, self.log, message)
+        self._ui(self.log, message)
 
     def log(self, message, prefix=True):
         stamp = datetime.datetime.now().strftime("%H:%M:%S")

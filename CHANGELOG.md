@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.1 — HUD fit and safety (2026-11-28)
+- The right column fits shorter screens (laptops at 125–150% scaling): the MITRE board shows all techniques, the sensor graph shrinks to fit, and scrollbars are thin and themed.
+- Fix: reloading the HUD window kept no token and silently fell back to demo mode, showing made-up alerts. The token now survives a reload (sessionStorage, dies with the window), and demo mode only runs when explicitly requested (#demo or file://).
+
 ## v0.8.0 — SOC command-center HUD (2026-11-28)
 - New interface: a dark SOC console in an Edge app window.
   - Live network radar: this laptop in the center, router and devices around it, attackers pulse red, and the sweep turns only while Guardian runs.

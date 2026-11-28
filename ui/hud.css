@@ -39,15 +39,15 @@ button, input, select { font: inherit; color: inherit; }
   grid-template-areas: "top top top" "left mid right" "console console console";
 }
 .top { grid-area: top; }
-.col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
 .col-left { grid-area: left; }
 .col-mid { grid-area: mid; }
 .col-right { grid-area: right; }
 .console-panel { grid-area: console; }
 .radar-panel { flex: 1; }
 .feed-panel { flex: 1; }
-.mitre-panel { flex: 1; overflow: hidden; min-height: 190px; }
-.traffic-panel { height: 118px; flex: none; }
+.mitre-panel { flex: 1; }
+.traffic-panel { flex: 0 1 118px; min-height: 62px; }
 
 .panel {
   background: var(--panel);
@@ -203,4 +203,20 @@ select { background: var(--panel-2); border: 1px solid var(--line-strong); borde
 }
 @media (prefers-reduced-motion: reduce) {
   #radar.live .sweep, #radar .pulse, .feed li.fresh { animation: none; }
+}
+
+/* ---------- fit + quiet scrollbars ---------- */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.col-right .mitre-panel { min-height: 0; flex: 1 0 auto; }
+.mitre { overflow: visible; }
+@media (max-height: 900px) {
+  .hud { grid-template-rows: 54px minmax(0, 1fr) clamp(140px, 19vh, 200px); gap: 8px; }
+  .col { gap: 8px; }
+  .traffic-panel { flex-basis: 96px; min-height: 84px; }
+  .panel { padding: 10px 12px; }
+  .guardian { padding: 6px 12px; }
+  .guardian b { font-size: 16px; }
+  .control-panel { gap: 6px; padding: 10px 12px; }
+  .mitre li { padding: 2px 0; }
+  .mitre-panel .panel-head, .traffic-panel .panel-head { margin-bottom: 4px; }
 }

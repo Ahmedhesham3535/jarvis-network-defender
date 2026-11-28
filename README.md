@@ -9,7 +9,7 @@
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1110%20%7C%20T1557.002%20%7C%20T1200-red)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.8.0**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.8.1**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
 ![Jarvis SOC command center](docs/images/hud.jpg)
 *The SOC command-center HUD (demo scenario): a lab VM sweeps the network, port-scans the laptop (escalating LOW → HIGH), then brute-forces RDP. The radar shows the attacker, the MITRE board lights up the techniques that fired.*

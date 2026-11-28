@@ -4,8 +4,17 @@
    inserted with textContent / SVG text nodes - never innerHTML - so it can't run as code. */
 
 (function () {
-  const TOKEN = location.hash.slice(1);
-  const DEMO = !TOKEN || TOKEN === "demo";
+  // Demo mode ONLY when explicitly asked (#demo) or when the file is opened directly - never by
+  // accident, because a security console must not show made-up alerts as if they were real.
+  const DEMO = location.hash === "#demo" || location.protocol === "file:";
+  let TOKEN = "";
+  if (!DEMO) {
+    const fromUrl = location.hash.slice(1);
+    try {
+      if (fromUrl) sessionStorage.setItem("jarvis-token", fromUrl);   // survives a reload, dies with the window
+      TOKEN = fromUrl || sessionStorage.getItem("jarvis-token") || "";
+    } catch (e) { TOKEN = fromUrl; }
+  }
   const $ = (id) => document.getElementById(id);
   const SVGNS = "http://www.w3.org/2000/svg";
   const SEV_WORD = { low: "Low", medium: "Medium", high: "High" };
@@ -55,7 +64,7 @@
       render();
     } catch (e) {
       offline += 1;
-      if (offline > 3) $("headline").textContent = "Lost contact with Jarvis. Restart Jarvis.bat.";
+      if (offline > 3 || !TOKEN) $("headline").textContent = "Lost contact with Jarvis. Close this window and start Jarvis.bat again.";
     }
     setTimeout(tick, 700);
   }

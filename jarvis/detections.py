@@ -148,7 +148,8 @@ class BruteForceDetector:
         while fast and e.ts - fast[0] > BRUTE_FAST_WINDOW:
             fast.popleft()
         if len(slow) == 1:
-            self._first[key] = e.ts          # a new attack after a long quiet gap
+            self._first[key] = e.ts          # a new attack after a long quiet gap:
+            self._alerted.pop(key, None)     # judge it on its own, not against the old one
 
         # 4. Which level has this attack reached?
         limits = SMB_THRESHOLDS if e.dport == 445 else BRUTE_THRESHOLDS

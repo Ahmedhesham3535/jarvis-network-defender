@@ -107,6 +107,36 @@ class LiveDetectorTests(unittest.TestCase):
         self.assertEqual(alerts[0]["mitre_technique"], "T1046")
         self.assertEqual(alerts[0]["detected_by"], "Jarvis Guardian")
 
+    def test_growing_scan_escalates(self):
+        alerts = []
+        for port in range(1, 700):                      # a big nmap scan: 700 ports in ~7 s
+            alerts += self.det.feed_event(PacketEvent(ts=2000 + port * 0.01, src="192.168.1.66", dst=ME["ip"],
+                                                      proto="TCP", sport=40000, dport=port, flags="S"))
+        self.assertEqual([a["severity"] for a in alerts], ["low", "medium", "high"])
+        self.assertEqual([a["escalated"] for a in alerts], [False, True, True])
+        self.assertIn("Escalated to HIGH", alerts[-1]["description"])
+
+    def test_scan_is_never_re_alerted_lower(self):
+        alerts = []
+        for port in range(1, 150):                      # medium-sized scan...
+            alerts += self.det.feed_event(PacketEvent(ts=2000 + port * 0.01, src="192.168.1.66", dst=ME["ip"],
+                                                      proto="TCP", sport=40000, dport=port, flags="S"))
+        for port in range(1, 30):                       # ...then a small one 2 minutes later (same campaign)
+            alerts += self.det.feed_event(PacketEvent(ts=2120 + port * 0.01, src="192.168.1.66", dst=ME["ip"],
+                                                      proto="TCP", sport=40000, dport=port, flags="S"))
+        self.assertEqual([a["severity"] for a in alerts], ["low", "medium"])
+
+    def test_new_scan_after_long_quiet_gets_its_own_alert(self):
+        alerts = []
+        for port in range(1, 150):
+            alerts += self.det.feed_event(PacketEvent(ts=2000 + port * 0.01, src="192.168.1.66", dst=ME["ip"],
+                                                      proto="TCP", sport=40000, dport=port, flags="S"))
+        for port in range(1, 30):                       # an hour later: a new, smaller scan
+            alerts += self.det.feed_event(PacketEvent(ts=5600 + port * 0.01, src="192.168.1.66", dst=ME["ip"],
+                                                      proto="TCP", sport=40000, dport=port, flags="S"))
+        self.assertEqual([a["severity"] for a in alerts], ["low", "medium", "low"])
+        self.assertFalse(alerts[-1]["escalated"])
+
     def test_normal_browsing_is_not_a_scan(self):
         alerts = []
         for i in range(200):

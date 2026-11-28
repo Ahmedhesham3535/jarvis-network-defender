@@ -66,6 +66,11 @@ class BruteForceTests(unittest.TestCase):
         findings = feed_all(events)
         self.assertEqual([f["severity"] for f in findings], ["low", "medium", "medium"])
 
+    def test_new_attack_after_long_quiet_is_judged_fresh(self):
+        events = [syn(1000 + i * 0.1) for i in range(12)]              # medium...
+        events += [syn(3000 + i * 60) for i in range(5)]               # ...30 min later a slow human guesser
+        self.assertEqual([f["severity"] for f in feed_all(events)], ["low", "medium", "low"])
+
     def test_separate_targets_are_separate_attacks(self):
         events = [syn(1000 + i * 0.1, dst=f"192.168.1.{10 + i % 2}") for i in range(10)]
         self.assertEqual(len(feed_all(events)), 2)                           # 5 each -> two low alerts

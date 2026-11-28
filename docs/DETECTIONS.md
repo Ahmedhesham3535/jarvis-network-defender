@@ -18,7 +18,8 @@ TCP packets with SYN set and ACK not set
 ```
 - Implemented with a deque and a counter per (src, dst) pair, giving O(1) work per packet. The same code runs on capture files (`detections.py`) and live traffic (`guardian.py`).
 - Severity: `low` (20–99 ports), `medium` (100–499), `high` (500+).
-- Live mode has a 5-minute cooldown per pair, so one scan gives one alert.
+- Live mode has a 5-minute cooldown per pair, so one scan doesn't produce a flood of alerts.
+- **Escalation:** a scan that keeps growing is re-alerted at the higher level (LOW → MEDIUM → HIGH) instead of being muted by the cooldown. It is never re-alerted lower during the same attack. After 10 quiet minutes, the next scan counts as a new attack. *(Added after the first live test: a phone's scan was alerted at 20 ports as LOW, and the cooldown then hid how big it got.)*
 
 **False positives:** vulnerability scanners and network monitoring tools, and your own `nmap` tests. Jarvis notes when the scan comes *from this laptop*.
 

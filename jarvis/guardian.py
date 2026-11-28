@@ -30,13 +30,14 @@ import time
 from collections import Counter, defaultdict, deque
 from typing import Callable, Dict, List, Optional
 
-from .alerts import build_alert, make_alert
+from .alerts import SEVERITY_RANK, _severity, build_alert, make_alert
 from .detections import PORT_SCAN_THRESHOLD, PORT_SCAN_WINDOW_SECONDS, BruteForceDetector
 from .inventory import Inventory, arp_sweep, describe_device
 from .models import PacketEvent
 from .netinfo import local_network, normalize_mac, safe_text, scan_range
 
 ALERT_COOLDOWN = 300          # don't repeat the same alert for 5 minutes
+NEW_ATTACK_AFTER = 600        # 10 quiet minutes after the last alert = the next scan is a NEW attack
 IP_REASSIGN_AFTER = 600       # an old IP->MAC pairing unseen for 10 min is a normal DHCP reuse
 HOST_SWEEP_WINDOW = 60        # host discovery: distinct IPs asked for by one device ...
 HOST_SWEEP_THRESHOLD = 30     # ... within 60 s (a normal device asks for a handful)
@@ -58,6 +59,7 @@ class LiveDetector:
         self._trusted_gateway_mac: Optional[str] = None
         self.brute = BruteForceDetector()
         self._last_alert: Dict[tuple, float] = {}
+        self._scan_alerted: Dict[tuple, tuple] = {}             # (src, dst) -> (severity rank, time)
         self._who_has: Dict[str, deque] = defaultdict(deque)      # asker MAC -> (ts, target ip)
         self._who_has_targets: Dict[str, Counter] = defaultdict(Counter)
         self._events = 0
@@ -94,13 +96,30 @@ class LiveDetector:
             ports[old] -= 1
             if ports[old] == 0:
                 del ports[old]
-        if len(ports) < self.threshold or not self._cooldown_ok(("scan",) + key, ev.ts):
+        if len(ports) < self.threshold:
             return alerts
+
+        # Escalation: LOW (20+ ports) -> MEDIUM (100+) -> HIGH (500+). A growing scan gets a new,
+        # upgraded alert instead of being muted by the cooldown; never re-alerted LOWER.
+        level = _severity({"distinct_ports": len(ports)})
+        rank = SEVERITY_RANK[level]
+        previous = self._scan_alerted.get(key)
+        if previous is not None and ev.ts - previous[1] > NEW_ATTACK_AFTER:
+            previous = None                    # long gap: a new scan, judged on its own
+        escalated = previous is not None and rank > previous[0]
+        if previous is not None and not escalated:
+            if rank < previous[0] or ev.ts - previous[1] < ALERT_COOLDOWN:
+                return alerts
+        self._scan_alerted[key] = (rank, ev.ts)
         finding = {"rule": "Port scan", "mitre_technique": "T1046", "mitre_name": "Network Service Discovery",
                    "src_ip": ev.src, "dest_ip": ev.dst, "distinct_ports": len(ports), "start": window[0][0],
                    "end": ev.ts, "sample_ports": sorted(ports)[:15], "syn_packets": len(window)}
         alert = build_alert(finding, "live")
         alert["detected_by"] = "Jarvis Guardian"
+        alert["escalated"] = escalated
+        if escalated:
+            alert["description"] += (f" Escalated to {level.upper()}: the scan keeps growing "
+                                     f"({len(ports)} ports in the last minute).")
         if ev.src == self.me.get("ip"):
             alert["description"] += " The scan comes from THIS laptop (for example your own nmap test)."
         return alerts + [alert]
@@ -121,6 +140,9 @@ class LiveDetector:
         for key in [k for k, w in self._syn.items() if not w or now - w[-1][0] > self.window]:
             self._syn.pop(key, None)
             self._ports.pop(key, None)
+            last = self._scan_alerted.get(key)
+            if last and now - last[1] > ALERT_COOLDOWN:
+                self._scan_alerted.pop(key, None)       # an old, finished scan
 
     # ------------------------------------------------------------------ ARP: spoofing + new devices
 

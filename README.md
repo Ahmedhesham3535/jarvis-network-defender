@@ -4,12 +4,12 @@
 
 ![Python](https://img.shields.io/badge/python-3.11%2B%20(tested%203.14)-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-informational)
-![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-94%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1110%20%7C%20T1557.002%20%7C%20T1200-red)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.7.0**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.7.1**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
 ![Jarvis in Guardian mode](docs/images/guardian.jpg)
 *Guardian mode: live monitoring of my home network. MAC addresses are blurred.*
@@ -46,7 +46,7 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 | New device on the network | **T1200** Hardware Additions | A MAC address not in the baseline inventory appears (via ARP, DHCP or a scan). | live + scan |
 | Cleartext protocols | (observation) | HTTP/FTP/Telnet/POP3/IMAP seen, with known-safe-over-HTTP services (OCSP, connectivity checks) tuned out. | capture |
 
-Every rule has a **cooldown**, so one attack produces one alert instead of a thousand. Details, tuning and lab test steps are in [docs/DETECTIONS.md](docs/DETECTIONS.md).
+Every rule has a **cooldown**, so one attack produces one alert instead of a thousand, and **escalation**, so a growing attack is upgraded (LOW → MEDIUM → HIGH) instead of being muted. Details, tuning and lab test steps are in [docs/DETECTIONS.md](docs/DETECTIONS.md).
 
 ---
 
@@ -151,7 +151,7 @@ jarvis/
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              90 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              94 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
 docs/               architecture, detections, security, changelog
 ```

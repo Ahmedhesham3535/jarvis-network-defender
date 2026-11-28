@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.1 — Port-scan escalation (2026-11-28)
+- Live port scans escalate LOW (20+ ports) → MEDIUM (100+) → HIGH (500+) as they grow, instead of staying
+  at the level of the first alert. Spoken: "The port scan from X is growing."
+- Both escalating rules (port scan, brute force): never re-alert lower during the same attack; after 10 quiet
+  minutes the next attack is judged on its own.
+- 4 new tests (94 total).
+
 ## v0.7.0 — Brute force detection (2026-11-28)
 - New rule: **password guessing / brute force (T1110.001 / T1110)** for capture files and live Guardian.
   - Two speeds: ≥5 attempts in 10 min (human guessing, LOW) and ≥10 in 60 s (automated tool, MEDIUM); ≥50 = HIGH.

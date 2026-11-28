@@ -860,7 +860,9 @@ class JarvisApp(ctk.CTk):
         now = datetime.datetime.now().timestamp()
         if now - self._last_alert_spoken > 15 or alert["severity"] == "high":   # don't talk over yourself
             self._last_alert_spoken = now
-            spoken = {"Port scan": f"Alert, sir. Port scan detected from {alert['src_ip']}.",
+            scan_text = (f"The port scan from {alert['src_ip']} is growing. Now {alert['severity']} severity."
+                         if alert.get("escalated") else f"Alert, sir. Port scan detected from {alert['src_ip']}.")
+            spoken = {"Port scan": scan_text,
                       "ARP spoofing": "Warning, sir. Someone is impersonating your router. "
                                       "Possible man in the middle attack.",
                       "New device on the network": "A new device just joined your network.",

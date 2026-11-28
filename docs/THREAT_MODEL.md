@@ -48,7 +48,22 @@ Jarvis processes attacker-controlled data (network traffic), runs with network-c
 - **Alert flooding:** cooldowns (5 minutes per rule and key) keep an attacker from drowning the user in alerts or speech.
 - **Known gaps (documented, not hidden):** slow scans below threshold; traffic between other devices is invisible on Wi-Fi; MAC addresses can be cloned, so a cloned known MAC won't be "new".
 
-### 7. Robustness
+### 7. The HUD's local web server
+**Threat:** The interface is a web page, so Jarvis runs an HTTP server, which is a new attack surface. Other programs on the laptop, other devices on the Wi-Fi, or a malicious website open in your browser could try to read Jarvis's state or trigger actions (start a scan, stop Guardian).
+
+**Mitigations:**
+- **Network exposure:** bound to `127.0.0.1` on a random port, so it is unreachable from the LAN.
+- **Authentication:** a 256-bit random session token per run, compared in constant time (`hmac.compare_digest`). It's delivered in the URL fragment (never sent to servers or put in Referer headers) and removed from the address bar after load.
+- **Cross-site attacks:** the token travels in a custom header, which forces a CORS preflight that the server always refuses, so another website can't call the API through your browser.
+- **DNS rebinding:** requests whose Host header isn't exactly `127.0.0.1:<port>` are rejected.
+- **File exposure:** only three named UI files are served. There's no directory listing, and paths are never joined from user input.
+- **Script injection:** strict CSP (`default-src 'none'; script-src 'self'`), and all network-derived text rendered with `textContent`.
+- **Abuse of actions:** an allowlist of action names, a 4 KB body limit, JSON only. The capture library only opens files inside `captures/` (no `..`).
+- **The window itself:** Edge runs with its own InPrivate profile, sync and implicit sign-in disabled.
+
+**Residual risk:** any process running as your Windows user can read process memory or command lines and find the token. That's the same trust boundary as Jarvis itself: a local attacker with your user account already controls the laptop.
+
+### 8. Robustness
 - One malformed packet must not kill the sensor: `Guardian._handle` catches per-packet errors.
 - Inventory writes are atomic (write to temp, then `os.replace`) and protected by a lock, because the scan button and the live sensor can update it at the same time.
 - Downloaded speech-model zips are extracted with path-traversal (zip-slip) checks.

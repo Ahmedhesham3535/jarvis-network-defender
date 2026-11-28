@@ -7,6 +7,20 @@
 3. **Code computes, the AI explains.** Numbers, severities and actions come from deterministic code. The language model only turns them into sentences and answers questions.
 4. **Local first.** Everything runs on the laptop unless the user explicitly opts in to a cloud brain.
 
+## Engine and interfaces
+
+```
+ Edge app window (ui/: HTML/CSS/JS)  <--HTTP, 127.0.0.1 + token-->  hud_server.py  -->  JarvisCore (core.py)
+ Jarvis Classic window (app.py)  ------------------------------------------------------>  same engine modules
+```
+
+`JarvisCore` holds everything Jarvis does (Guardian, rules, brain, voice, ears, alerts) and exposes three things:
+- `snapshot()`: the whole screen state as JSON-ready data,
+- `events_since(n)`: new log lines, alerts and speech-recognition partials,
+- `action(name, args)`: an allowlisted set of commands.
+
+The HUD polls `/api/poll` every 0.7 s and draws. It holds no logic of its own, which is why the interface could be rebuilt without touching the detection engine.
+
 ## Data flow
 
 ```mermaid

@@ -4,15 +4,15 @@
 
 ![Python](https://img.shields.io/badge/python-3.11%2B%20(tested%203.14)-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-informational)
-![Tests](https://img.shields.io/badge/tests-94%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-107%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1110%20%7C%20T1557.002%20%7C%20T1200-red)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.7.1**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.8.0**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
-![Jarvis in Guardian mode](docs/images/guardian.jpg)
-*Guardian mode: live monitoring of my home network. MAC addresses are blurred.*
+![Jarvis SOC command center](docs/images/hud.jpg)
+*The SOC command-center HUD (demo scenario): a lab VM sweeps the network, port-scans the laptop (escalating LOW → HIGH), then brute-forces RDP. The radar shows the attacker, the MITRE board lights up the techniques that fired.*
 
 Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ultron, the attacker, is next. I'm a cybersecurity student training to become a SOC analyst. I built Jarvis to learn detection engineering by doing it: reading packets, writing detection rules, tuning false positives, and writing alerts that a Tier-1 analyst could act on.
 
@@ -26,6 +26,7 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 | 📡 **Who's on my Wi-Fi** | Scans *your own* private network, identifies every device (vendor lookup from the IEEE list, phone detection via private MACs, router/DHCP names), keeps an asset inventory, and flags devices it has never seen before. |
 | 🔍 **Capture analysis** | Analyzes `.pcap`/`.pcapng` files: top talkers, services, DNS, HTTPS sites (TLS SNI), cleartext HTTP/FTP/Telnet, and port scans. Produces a GREEN/AMBER/RED status, a spoken briefing, and an HTML report. |
 | 🧠 **AI analyst brain** | Answers questions about your traffic in plain English. Runs **local by default** (Ollama, `qwen3.5`); **Claude** (Haiku / Sonnet) is an optional opt-in cloud brain. |
+| 🖥 **SOC command-center HUD** | A live radar of your network (attackers pulse red), threat level, alert feed, MITRE ATT&CK coverage board, sensor activity graph and the Jarvis console, served by a hardened local server. |
 | 🎙 **Voice in, voice out** | Wake word *"Jarvis"* or push-to-talk (offline Vosk speech recognition), a neural British voice (offline Piper TTS), streaming speech, and *"Jarvis, stop"* to interrupt. |
 | 📄 **SOC-style alerts** | Every alert has severity, MITRE technique, evidence, and a recommended next step. Field names follow Splunk's CIM, and alerts are saved as JSON Lines, ready for Splunk HEC. |
 
@@ -73,6 +74,20 @@ flowchart LR
 
 The rules are pure Python over a small `PacketEvent` dataclass. They don't touch scapy, the network or files, so each rule is unit-tested with fake events. Only `reader.py` and `guardian.py` talk to scapy. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+### The HUD's local server
+
+The interface is a web page shown in an Edge app window, so Jarvis runs a tiny web server, and I treated that server as attack surface:
+
+- It listens on **127.0.0.1 only**, on a random port, so nothing on the Wi-Fi can connect.
+- Every API call needs a **random session token**. The token reaches the page in the URL *fragment*, which browsers never send to servers, and travels back in a custom header.
+- **CORS preflights are always refused**, so a malicious website you visit can't make your browser drive Jarvis.
+- The **Host header must be `127.0.0.1:<port>`**, which blocks DNS rebinding.
+- Only a **whitelist of 3 UI files** is served (no directory listing or `..` paths), behind a strict **Content-Security-Policy**.
+- Everything that came from the network is rendered with `textContent`, never as HTML, so a hostile hostname can't inject script into the HUD.
+- The Edge window runs **InPrivate with sync disabled**.
+
+`tests/test_hud.py` attacks the server: missing or wrong token, DNS rebinding, path traversal, CORS preflight, oversized and malformed bodies.
+
 ---
 
 ## Security by design
@@ -93,7 +108,7 @@ A security tool must not become the weakest link. Full threat model: [docs/THREA
 1. **Prerequisites:** Python 3.11+ ([python.org](https://www.python.org/downloads/), tick *Add to PATH*) and **Npcap** (installed with [Wireshark](https://www.wireshark.org/), or from [npcap.com](https://npcap.com/)).
    Optional: [Ollama](https://ollama.com/) for the local AI brain.
 2. Double-click **`setup.bat`**. It creates a virtual environment, installs the requirements and the optional neural voice, and runs the self-tests.
-3. Double-click **`Jarvis.bat`**. On first run, use the in-app buttons to download the brain, ears and voice (one time).
+3. Double-click **`Jarvis.bat`** to open the SOC command-center HUD. **`Jarvis Classic.bat`** opens the original window, which also has the one-time download buttons for the brain, ears and voice.
 4. Something not working? Run **`doctor.bat`**. It checks every component (mic, models, Ollama, voice, network, live capture) and writes `output/doctor.log`.
 
 Optional settings (environment variables, never in code):
@@ -135,9 +150,13 @@ Jarvis is a **defensive** tool for networks you own or are authorized to monitor
 ## Project structure
 
 ```
-app.py              GUI (customtkinter): panels, buttons, voice loop
+hud.py              starts Jarvis + the HUD (Edge app window)
+ui/                 the SOC command-center HUD (HTML/CSS/JS, no external dependencies)
+app.py              Jarvis Classic (customtkinter window)
 main.py             command-line analysis
 jarvis/
+  core.py           JarvisCore: everything Jarvis does, with no UI (state + events + actions)
+  hud_server.py     hardened 127.0.0.1-only server for the HUD
   reader.py         pcap / live packet → PacketEvent (only scapy touchpoint with guardian.py)
   detections.py     rules shared by files and live: port scan (T1046), brute force (T1110)
   guardian.py       live sensor + LiveDetector (T1046, T1018, T1110, T1557.002, T1200)
@@ -151,7 +170,7 @@ jarvis/
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              94 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              107 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
 docs/               architecture, detections, security, changelog
 ```
@@ -173,6 +192,7 @@ The tests use synthetic packets: SYN scans, ARP spoofing and DHCP with hostnames
 - [x] **Guardian live monitoring + device inventory** (v0.6)
 - [ ] Send alerts to **Splunk** via HTTP Event Collector, and a daily SOC briefing from Splunk searches
 - [x] **Brute force / password guessing (T1110)** with two-speed detection and escalation (v0.7)
+- [x] **SOC command-center HUD** with a hardened local server (v0.8)
 - [ ] More detections: cleartext credentials (T1040), SYN flood (T1498), DNS tunneling (T1071.004), beaconing
 - [ ] Threat-intel enrichment (domain age, IP reputation)
 - [ ] **Ultron**, the attacker, and a *Jarvis vs Ultron* detection-coverage scorecard

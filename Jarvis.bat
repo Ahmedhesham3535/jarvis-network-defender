@@ -5,4 +5,5 @@ if not exist ".venv\Scripts\pythonw.exe" (
   pause
   exit /b 1
 )
-start "" ".venv\Scripts\pythonw.exe" app.py
+rem The new SOC command-center HUD. The old window is "Jarvis Classic.bat".
+start "" ".venv\Scripts\pythonw.exe" hud.py

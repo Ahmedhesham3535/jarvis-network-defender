@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.0 — SOC command-center HUD (2026-11-28)
+- New interface: a dark SOC console in an Edge app window.
+  - Live network radar: this laptop in the center, router and devices around it, attackers pulse red, and the sweep turns only while Guardian runs.
+  - Threat level (live alerts only), alert feed with escalation markers, MITRE ATT&CK coverage board, sensor activity graph, Jarvis console with Talk/Stop.
+  - Capture library: analyze any pcap in captures/ without a file dialog.
+  - Capture-file alerts never drive the live threat level or the radar. A capture gets its own verdict in the headline.
+- `jarvis/core.py`: JarvisCore holds all app logic with no UI (snapshot + event stream + actions), so the interface can change without touching detection.
+- `jarvis/hud_server.py`: 127.0.0.1-only server with a random session token (URL fragment + custom header), Host check against DNS rebinding, refused CORS preflights, whitelisted files, strict CSP, body size limit.
+- Edge window runs InPrivate with sync and implicit sign-in disabled.
+- `Jarvis.bat` opens the HUD; `Jarvis Classic.bat` opens the original window.
+- 13 new tests (107 total), including attacks on the local server.
+
 ## v0.7.1 — Port-scan escalation (2026-11-28)
 - Live port scans escalate LOW (20+ ports) → MEDIUM (100+) → HIGH (500+) as they grow, instead of staying
   at the level of the first alert. Spoken: "The port scan from X is growing."

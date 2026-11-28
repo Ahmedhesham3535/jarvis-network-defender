@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<div class="hud">
+
+  <header class="top">
+    <div class="mark">
+      <span class="mark-name">Jarvis</span>
+      <span class="mark-sub">network defense</span>
+    </div>
+    <p class="headline" id="headline">Starting up…</p>
+    <div class="chips" id="chips"></div>
+    <div class="clock"><span id="clock-local">--:--:--</span><span id="clock-utc">UTC --:--</span></div>
+  </header>
+
+  <div class="col col-left">
+  <section class="panel radar-panel" aria-labelledby="radar-title">
+    <div class="panel-head">
+      <h2 id="radar-title">Network</h2>
+      <span class="head-note" id="net-note">no scan yet</span>
+    </div>
+    <div class="radar-wrap"><svg id="radar" viewBox="0 0 560 560" role="img" aria-label="Network radar"></svg></div>
+    <ul class="device-list" id="devices"></ul>
+  </section>
+
+  </div>
+  <div class="col col-mid">
+  <section class="panel threat-panel" aria-labelledby="threat-title">
+    <div class="panel-head">
+      <h2 id="threat-title">Threat level</h2>
+      <span class="head-note" id="threat-note">last 15 minutes</span>
+    </div>
+    <div class="threat">
+      <div class="threat-word" id="threat-word">Calm</div>
+      <div class="threat-meter" id="threat-meter" aria-hidden="true"></div>
+      <div class="threat-stats" id="threat-stats"></div>
+    </div>
+  </section>
+
+  <section class="panel feed-panel" aria-labelledby="feed-title">
+    <div class="panel-head">
+      <h2 id="feed-title">Alerts</h2>
+      <span class="head-note" id="feed-note">0</span>
+    </div>
+    <ol class="feed" id="feed"></ol>
+  </section>
+
+  </div>
+  <div class="col col-right">
+  <aside class="panel control-panel" aria-label="Controls">
+    <button class="guardian" id="btn-guardian" type="button" aria-pressed="false">
+      <span class="g-dot" aria-hidden="true"></span>
+      <span class="g-text"><b id="g-title">Start Guardian</b><small id="g-sub">watch live traffic</small></span>
+    </button>
+    <button type="button" id="btn-scan">Scan my network</button>
+    <div class="library">
+      <div class="row">
+        <label for="captures">Captures</label>
+        <select id="captures"></select>
+        <button type="button" id="btn-analyze">Analyze</button>
+      </div>
+      <div class="row small">
+        <button type="button" class="quiet" id="btn-demo">Create demo captures</button>
+        <button type="button" class="quiet" id="btn-report">Open report</button>
+        <button type="button" class="quiet" id="btn-folder">Output folder</button>
+      </div>
+    </div>
+    <div class="settings">
+      <div class="row">
+        <label for="model">Brain</label>
+        <select id="model"></select>
+        <button type="button" class="quiet" id="btn-brain">Check</button>
+      </div>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="tg-voice"><span>Voice</span></label>
+        <label class="toggle"><input type="checkbox" id="tg-wake"><span>Wake word “Jarvis”</span></label>
+      </div>
+    </div>
+  </aside>
+
+  <section class="panel mitre-panel" aria-labelledby="mitre-title">
+    <div class="panel-head">
+      <h2 id="mitre-title">MITRE ATT&amp;CK coverage</h2>
+      <span class="head-note">detections fired</span>
+    </div>
+    <ul class="mitre" id="mitre"></ul>
+  </section>
+
+  <section class="panel traffic-panel" aria-labelledby="traffic-title">
+    <div class="panel-head">
+      <h2 id="traffic-title">Sensor activity</h2>
+      <span class="head-note" id="traffic-note">Guardian off</span>
+    </div>
+    <canvas id="traffic" width="600" height="150" aria-label="Packets inspected per second"></canvas>
+  </section>
+
+  </div>
+  <section class="panel console-panel" aria-labelledby="console-title">
+    <div class="panel-head">
+      <h2 id="console-title">Jarvis</h2>
+      <span class="head-note" id="console-note"></span>
+    </div>
+    <ol class="console" id="console" aria-live="polite"></ol>
+    <form class="ask" id="ask" autocomplete="off">
+      <input id="ask-input" type="text" maxlength="500"
+             placeholder="Ask Jarvis — “who's on my Wi-Fi?”, “guardian on”, “what is ocsp.digicert.com?”">
+      <button type="button" class="talk" id="btn-talk">Talk</button>
+      <button type="button" class="quiet" id="btn-stop">Stop</button>
+      <button type="submit" class="send">Send</button>
+    </form>
+  </section>
+
+</div>
+<script src="hud.js"></script>
+</body>
+</html>

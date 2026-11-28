@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.0 — Brute force detection (2026-11-28)
+- New rule: **password guessing / brute force (T1110.001 / T1110)** for capture files and live Guardian.
+  - Two speeds: ≥5 attempts in 10 min (human guessing, LOW) and ≥10 in 60 s (automated tool, MEDIUM); ≥50 = HIGH.
+    The slow window was added after asking "what about a person trying 5 passwords by hand?"
+  - Escalation: a growing attack is re-alerted at the higher level; never re-alerted lower.
+  - Tuning: web ports excluded; SMB needs more evidence (15/30/100).
+  - Recommendation points to Windows event 4625 (Logon Type 10 for RDP) for host-side confirmation.
+- Shared `BruteForceDetector` in detections.py: one implementation for live traffic and pcap files.
+- Capture alerts are now sorted most-serious first.
+- `demo_bruteforce.pcap`: a simulated Hydra SSH attack.
+- 13 new tests (90 total).
+- Fix: background threads now hand results to the screen through a queue drained by the main thread. Before, calling Tk from other threads could silently drop updates (e.g. "BRAIN: checking…" stuck at startup).
+
 ## v0.6.2 — Polish after live tests (2026-11-27)
 - Live-tested on a home network: a phone's network sweep (T1018) and port scan (T1046) were both detected.
 - Speech recognition ignores background noise heard as filler words ("the", "uh").

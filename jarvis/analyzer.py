@@ -7,7 +7,7 @@ so they always behave the same way.
 from collections import Counter, defaultdict
 from typing import Callable, Dict, Iterable, List, Optional
 
-from .alerts import build_alert, save_alerts
+from .alerts import SEVERITY_RANK, build_alert, save_alerts
 from .detections import run_all_rules
 from .domains import is_safe_over_http, lookup
 from .models import PacketEvent
@@ -226,6 +226,7 @@ def analyze_capture(
     summary = summarize(events)
     log("Running detection rules...")
     alerts = [build_alert(f, path) for f in run_all_rules(events)]
+    alerts.sort(key=lambda a: SEVERITY_RANK.get(a["severity"], 0), reverse=True)   # most serious first
     notes = observe(events, summary)
     status = status_of(alerts, notes)
 

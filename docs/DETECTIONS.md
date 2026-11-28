@@ -48,7 +48,41 @@ ARP requests (op = who-has)
 
 ---
 
-## 3. ARP spoofing: T1557.002 Adversary-in-the-Middle: ARP Cache Poisoning
+## 3. Password guessing / brute force: T1110
+
+**Hypothesis:** Someone trying password after password against a login service. Tools like Hydra open a **new connection for every guess**, so the attack has a clear shape: one machine, one target, **one login port**, many connection attempts. (A port scan is the opposite: many ports, few tries each.) The passwords themselves are encrypted (SSH, RDP) and invisible, but the shape isn't.
+
+**Two speeds, three levels.** A human guessing likely passwords is slow (a few tries over minutes), while a tool is fast (many per second). A single 60-second window would miss the human, so there are two windows:
+
+| Level | Rule | Meaning | MITRE |
+|---|---|---|---|
+| LOW | ≥ 5 attempts in **10 minutes** | Human password guessing | T1110.001 Password Guessing |
+| MEDIUM | ≥ 10 attempts in **60 seconds** | Automated tool (Hydra, Medusa) | T1110 Brute Force |
+| HIGH | ≥ 50 attempts in 10 minutes | Full-speed brute force | T1110 Brute Force |
+
+```
+SYN without ACK to an authentication port (21, 22, 23, 110, 143, 445, 1433, 3306, 3389, 5432, 5900)
+| stats count by src_ip, dest_ip, dest_port   over sliding 60 s and 600 s windows
+| eval level = case(count_600s>=50,"high", count_60s>=10,"medium", count_600s>=5,"low")
+```
+
+- **Escalation:** if a LOW attack speeds up, Jarvis raises a new MEDIUM or HIGH alert marked *escalated*, instead of the cooldown keeping it silent. It never re-alerts *lower* than before for the same attack.
+- **Cooldown:** the same level for the same (attacker, target, port) at most once per 5 minutes.
+- **Why 5 is reasonable here:** this laptop is not a server, so nobody should log in to it over the network at all. On a company file server this threshold would be far too noisy. Thresholds depend on the environment.
+- **Tuning:**
+  - Web ports (80/443) are excluded, because loading one page opens dozens of connections.
+  - SMB (445) needs 15 / 30 / 100, because Windows opens many SMB connections on its own.
+- **Correlation with host logs:** Jarvis counts **connections, not passwords**. One SSH connection can try about 6 passwords, while RDP is usually one per connection. The host sees every wrong password as Windows **Security event 4625** (Logon Type 10 for RDP). The matching Splunk alert, *"Brute Force - 5+ failed logons"*, uses the same threshold, so a network alert plus a host alert together confirm the attack.
+
+**Known gaps:**
+- A guesser who gets the password right in under 5 tries stays below the threshold. Host logs matter here.
+- Guessing slower than 5 tries per 10 minutes evades the rule.
+- A distributed attack (many source IPs, a few tries each) evades a per-source rule.
+- On Wi-Fi, Guardian only sees attacks against or from this laptop.
+
+---
+
+## 4. ARP spoofing: T1557.002 Adversary-in-the-Middle: ARP Cache Poisoning
 
 **Background:** ARP maps IP addresses to MAC addresses on a LAN and has no authentication. An attacker can broadcast "the router's IP is at *my* MAC". Victims then send their traffic through the attacker, who can read or change it.
 
@@ -66,7 +100,7 @@ ARP requests (op = who-has)
 
 ---
 
-## 4. New device on the network: T1200 Hardware Additions
+## 5. New device on the network: T1200 Hardware Additions
 
 **Hypothesis:** You can't protect what you don't know. Any device that has never been seen before deserves a look. It could be a guest's phone, a new IoT gadget, or someone who has your Wi-Fi password.
 
@@ -82,7 +116,7 @@ ARP requests (op = who-has)
 
 ---
 
-## 5. Cleartext protocol observations (captures)
+## 6. Cleartext protocol observations (captures)
 
 HTTP, FTP, Telnet, POP3, IMAP and similar protocols send data, sometimes credentials, unencrypted. Jarvis reports them as *observations* (not attacks) with advice. Known-benign cleartext is tuned out using `domains.py`, for example certificate revocation checks (OCSP) and Windows/Android connectivity checks.
 
@@ -94,10 +128,11 @@ HTTP, FTP, Telnet, POP3, IMAP and similar protocols send data, sometimes credent
 
 | Rule | How to trigger it | Expected |
 |---|---|---|
+| Password guessing | From a machine you own: `hydra -l testuser -P small_list.txt rdp://<laptop-ip>` (or `ssh://`), against **your own test account** | `[LOW → MEDIUM/HIGH] Password guessing / Brute force · T1110`. Correlate with event 4625 in Splunk |
 | Network sweep | Fing → **Scan** (device list) from your phone, or `sudo nmap -sn 192.168.1.0/24` from Kali | `[LOW/MEDIUM] Network sweep (host discovery) · T1018` |
 | Port scan | From another machine you own (e.g. Kali in *bridged* mode): `nmap -sS <laptop-ip>` | `[MEDIUM/HIGH] Port scan · T1046` and a spoken alert |
 | New device | Connect a phone that Jarvis hasn't seen before, or turn Wi-Fi off and on with a new private MAC | `[LOW] New device on the network · T1200` |
 | ARP spoofing | From Kali: `sudo arpspoof -i eth0 -t <laptop-ip> <router-ip>` (dsniff), or Bettercap's `arp.spoof`. Stop it after a few seconds. | `[HIGH] ARP spoofing · T1557.002`: "Someone is impersonating your router." |
-| Capture rules | Click **Create demo captures**, then analyze `demo_port_scan.pcap` | 300-port scan detected, plus FTP/Telnet observations |
+| Capture rules | Click **Create demo captures**, then analyze `demo_port_scan.pcap` and `demo_bruteforce.pcap` | 300-port scan (T1046); 60-attempt SSH brute force (T1110, HIGH, status RED) |
 
 The automated tests (`tests/test_v06.py`) build these same attacks from real scapy packets and run them through the live sensor's packet handler.

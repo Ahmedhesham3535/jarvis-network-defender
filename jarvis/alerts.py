@@ -26,9 +26,14 @@ def _severity(finding: Dict) -> str:
     return "low"
 
 
+SEVERITY_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
 def build_alert(finding: Dict, source_file: str) -> Dict:
     """Write the alert the way a Tier 1 analyst would want to read it:
     what happened, the evidence, why it matters, and what to do next."""
+    if finding.get("kind") == "brute_force":
+        return _brute_force_alert(finding, source_file)
     duration = max(finding["end"] - finding["start"], 0.0)
     sample = ", ".join(str(p) for p in finding["sample_ports"])
 
@@ -92,3 +97,45 @@ def save_alerts(alerts: List[Dict], output_dir: str = "output") -> str:
         for alert in alerts:
             f.write(json.dumps(alert) + "\n")
     return path
+
+
+def _brute_force_alert(f: Dict, source_file: str) -> Dict:
+    duration = max(f["end"] - f["start"], 0.0)
+    took = "under a second" if duration < 1 else (f"{duration:.0f} seconds" if duration < 120
+                                                   else f"{duration / 60:.0f} minutes")
+    attempts = f["attempts_10min"]
+    if f["severity"] == "low":
+        meaning = ("That's slow, human speed - it looks like someone trying likely passwords by hand "
+                   "(password guessing).")
+    else:
+        meaning = "That speed means an automated tool (like Hydra) is guessing passwords."
+    upgrade = f" Escalated to {f['severity'].upper()}: the attack is getting faster or bigger." if f["escalated"] else ""
+    windows_hint = (" On Windows, look for Security event 4625 (failed logon) from this IP"
+                    + (" with Logon Type 10 (remote desktop)." if f["service"] == "RDP" else "."))
+    return {
+        "alert_id": str(uuid.uuid4()),
+        "time": _iso(f["end"]),
+        "rule": f["rule"],
+        "severity": f["severity"],
+        "mitre_technique": f["mitre_technique"],
+        "mitre_name": f["mitre_name"],
+        "src_ip": f["src_ip"],
+        "dest_ip": f["dest_ip"],
+        "dest_port": f["dest_port"],
+        "service": f["service"],
+        "attempts_60s": f["attempts_60s"],
+        "attempts_10min": attempts,
+        "duration_seconds": round(duration, 2),
+        "escalated": f["escalated"],
+        "description": (
+            f"{f['src_ip']} made {attempts} login connection attempts to {f['service']} (port {f['dest_port']}) "
+            f"on {f['dest_ip']} in {took}. {meaning}{upgrade}"
+        ),
+        "recommendation": (
+            f"Check the login logs on {f['dest_ip']} for failed logons from {f['src_ip']}.{windows_hint} "
+            "If it isn't you or someone you trust: block the IP, make sure the account has a strong, unique "
+            f"password (or key-based login for SSH), and turn {f['service']} off if you don't use it."
+        ),
+        "source_file": os.path.basename(source_file),
+        "detected_by": "Jarvis",
+    }

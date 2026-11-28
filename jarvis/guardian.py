@@ -20,6 +20,7 @@ Live rules (MITRE ATT&CK):
   - Port scan                          T1046      Network Service Discovery
   - ARP spoofing / poisoning           T1557.002  Adversary-in-the-Middle: ARP Cache Poisoning
   - New device on the network          T1200      Hardware Additions (unknown device joined)
+  - Brute force / password guessing    T1110      Brute Force (T1110.001 Password Guessing)
   - Network sweep (host discovery)     T1018      Remote System Discovery (one device asking
                                                    "who has IP x?" for many addresses - e.g. nmap -sn, Fing)
 """
@@ -30,7 +31,7 @@ from collections import Counter, defaultdict, deque
 from typing import Callable, Dict, List, Optional
 
 from .alerts import build_alert, make_alert
-from .detections import PORT_SCAN_THRESHOLD, PORT_SCAN_WINDOW_SECONDS
+from .detections import PORT_SCAN_THRESHOLD, PORT_SCAN_WINDOW_SECONDS, BruteForceDetector
 from .inventory import Inventory, arp_sweep, describe_device
 from .models import PacketEvent
 from .netinfo import local_network, normalize_mac, safe_text, scan_range
@@ -55,6 +56,7 @@ class LiveDetector:
         self._ports: Dict[tuple, Counter] = defaultdict(Counter)
         self._arp: Dict[str, Dict] = {}                # ip -> {"mac", "ts"}
         self._trusted_gateway_mac: Optional[str] = None
+        self.brute = BruteForceDetector()
         self._last_alert: Dict[tuple, float] = {}
         self._who_has: Dict[str, deque] = defaultdict(deque)      # asker MAC -> (ts, target ip)
         self._who_has_targets: Dict[str, Counter] = defaultdict(Counter)
@@ -79,6 +81,7 @@ class LiveDetector:
     def feed_event(self, ev: PacketEvent) -> List[Dict]:
         if not (ev.is_syn and ev.dport is not None and ev.src and ev.dst):
             return []
+        alerts = self._brute_force(ev)
         self._events += 1
         if self._events % 2000 == 0:
             self._prune(ev.ts)
@@ -92,7 +95,7 @@ class LiveDetector:
             if ports[old] == 0:
                 del ports[old]
         if len(ports) < self.threshold or not self._cooldown_ok(("scan",) + key, ev.ts):
-            return []
+            return alerts
         finding = {"rule": "Port scan", "mitre_technique": "T1046", "mitre_name": "Network Service Discovery",
                    "src_ip": ev.src, "dest_ip": ev.dst, "distinct_ports": len(ports), "start": window[0][0],
                    "end": ev.ts, "sample_ports": sorted(ports)[:15], "syn_packets": len(window)}
@@ -100,6 +103,18 @@ class LiveDetector:
         alert["detected_by"] = "Jarvis Guardian"
         if ev.src == self.me.get("ip"):
             alert["description"] += " The scan comes from THIS laptop (for example your own nmap test)."
+        return alerts + [alert]
+
+    def _brute_force(self, ev: PacketEvent) -> List[Dict]:
+        """Brute force / password guessing (T1110) - logic lives in detections.BruteForceDetector,
+        shared with capture-file analysis."""
+        finding = self.brute.feed(ev)
+        if not finding:
+            return []
+        alert = build_alert(finding, "live")
+        alert["detected_by"] = "Jarvis Guardian"
+        if ev.src == self.me.get("ip"):
+            alert["description"] += " The attempts come from THIS laptop (for example your own Hydra test)."
         return [alert]
 
     def _prune(self, now: float) -> None:

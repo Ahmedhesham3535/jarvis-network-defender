@@ -78,8 +78,35 @@ def _port_scan(start: float, first_port: int = 1, last_port: int = 300):
     return packets, t
 
 
+def _brute_force(start: float, attempts: int = 60):
+    """An SSH password attack like `hydra -l admin -P passwords.txt ssh://target`:
+    a new TCP connection for every guess, all to port 22, a few per second."""
+    from scapy.all import Ether, IP, TCP, Raw
+
+    packets = []
+    t = start
+    for i in range(attempts):
+        sport = 41000 + i
+        t += 0.15
+        conn = [
+            Ether() / IP(src=ATTACKER, dst=SERVER) / TCP(sport=sport, dport=22, flags="S"),
+            Ether() / IP(src=SERVER, dst=ATTACKER) / TCP(sport=22, dport=sport, flags="SA"),
+            Ether() / IP(src=ATTACKER, dst=SERVER) / TCP(sport=sport, dport=22, flags="A"),
+            Ether() / IP(src=SERVER, dst=ATTACKER) / TCP(sport=22, dport=sport, flags="PA")
+            / Raw(load=b"SSH-2.0-OpenSSH_9.6\r\n"),
+            Ether() / IP(src=ATTACKER, dst=SERVER) / TCP(sport=sport, dport=22, flags="PA")
+            / Raw(load=b"SSH-2.0-libssh_0.10.6\r\n"),
+            Ether() / IP(src=SERVER, dst=ATTACKER) / TCP(sport=22, dport=sport, flags="FA"),
+        ]
+        for j, pkt in enumerate(conn):
+            pkt.time = t + j * 0.01
+        packets += conn
+    return packets, t
+
+
 def make_demo_captures(out_dir: str) -> list:
-    """Write demo_clean.pcap (no attack) and demo_port_scan.pcap (with a scan)."""
+    """Write demo_clean.pcap (no attack), demo_port_scan.pcap (a scan) and
+    demo_bruteforce.pcap (an SSH password attack)."""
     from scapy.all import wrpcap
 
     os.makedirs(out_dir, exist_ok=True)
@@ -95,4 +122,10 @@ def make_demo_captures(out_dir: str) -> list:
     scan_path = os.path.join(out_dir, "demo_port_scan.pcap")
     wrpcap(scan_path, normal + scan + after)
 
-    return [clean_path, scan_path]
+    normal, t = _normal_traffic(start)
+    brute, t = _brute_force(t + 2)
+    after, _ = _normal_traffic(t + 2)
+    brute_path = os.path.join(out_dir, "demo_bruteforce.pcap")
+    wrpcap(brute_path, normal + brute + after)
+
+    return [clean_path, scan_path, brute_path]

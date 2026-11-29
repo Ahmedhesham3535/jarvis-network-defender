@@ -124,18 +124,36 @@ class SplunkHEC:
         self.sent = 0
         self.dropped = 0
         self.last_ok = 0.0
+        self._ca_file = ca_file
+        self._token_given = token is not None
         self.state, self.detail = "off", "no JARVIS_HEC_TOKEN set"
         self._opener = None
-        if self._token:
-            try:
-                ctx = check_url(self.url, ca_file or _env("JARVIS_HEC_CA") or None)
-                handlers = [urllib.request.ProxyHandler({}), _NoRedirect()]
-                if ctx is not None:
-                    handlers.append(urllib.request.HTTPSHandler(context=ctx))
-                self._opener = urllib.request.build_opener(*handlers)
-                self.state, self.detail = "connecting", "starting"
-            except (ConfigError, OSError, ssl.SSLError) as exc:
-                self.state, self.detail = "error", str(exc)
+        self._configure()
+
+    def _configure(self):
+        if not self._token:
+            self.state, self.detail = "off", "no JARVIS_HEC_TOKEN set"
+            return
+        try:
+            ctx = check_url(self.url, self._ca_file or _env("JARVIS_HEC_CA") or None)
+            handlers = [urllib.request.ProxyHandler({}), _NoRedirect()]
+            if ctx is not None:
+                handlers.append(urllib.request.HTTPSHandler(context=ctx))
+            self._opener = urllib.request.build_opener(*handlers)
+            self.state, self.detail = "connecting", "starting"
+        except (ConfigError, OSError, ssl.SSLError) as exc:
+            self.state, self.detail = "error", str(exc)
+
+    def reload(self) -> bool:
+        """Look for the token again (it may have been added after Jarvis started)."""
+        if self.enabled or self._token_given:
+            return self.enabled
+        self._token = _env(TOKEN_NAME)
+        self._configure()
+        if self.enabled:
+            self._log("SIEM: found JARVIS_HEC_TOKEN - connecting to Splunk.")
+            self.start()
+        return self.enabled
 
     # ------------------------------------------------------------------ public
 
@@ -179,8 +197,9 @@ class SplunkHEC:
 
     def test(self):
         """HUD 'Test' button: send a heartbeat now and report what happened."""
-        if not self.enabled:
-            self._log(f"SIEM is off: {self.detail}. See docs/SPLUNK.md.")
+        if not self.enabled and not self.reload():
+            self._log(f"SIEM is off: {self.detail}. Add it in 'Edit environment variables for your account', "
+                      "then press Test again. See docs/SPLUNK.md.")
             return
         self.send_health(dict(self._heartbeat() if self._heartbeat else {}, test=True))
         self._log("Sent a test heartbeat to Splunk - search: index=jarvis sourcetype=jarvis:health")

@@ -319,7 +319,6 @@
     ss.textContent = siem.state === "off" ? "off - set JARVIS_HEC_TOKEN" : siem.label;
     ss.className = "siem-status " + (siem.level || "");
     ss.title = siem.state === "connected" ? `index=${siem.index} · ${siem.url}` : siem.detail || "";
-    $("btn-siem").disabled = siem.state === "off";
     const talk = $("btn-talk");
     talk.classList.toggle("on", !!state.ears.listening);
     talk.textContent = state.ears.listening ? "Listening…" : "Talk";

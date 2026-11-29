@@ -201,6 +201,26 @@ class SiemTests(unittest.TestCase):
         self.assertEqual(self.fake.auth, [])
         self.assertEqual(s.status()["spooled"], 0)
 
+    def test_token_added_after_start_is_found_by_test(self):
+        s = SplunkHEC(self.dir, log=self.logs.append, url=self.fake.url)    # token read from env: none
+        self.addCleanup(s.stop, 1.0)
+        old = os.environ.pop(siem.TOKEN_NAME, None)
+        try:
+            s._token = ""
+            s._configure()
+            s.start()
+            s.test()
+            self.assertEqual(s.status()["state"], "off")
+            self.assertTrue(any("Edit environment variables" in line for line in self.logs))
+            os.environ[siem.TOKEN_NAME] = TOKEN                          # user adds it now
+            s.test()
+            self.assertTrue(wait_for(lambda: any(e["sourcetype"] == "jarvis:health" for e in self.fake.events)))
+            self.assertEqual(s.status()["state"], "connected")
+        finally:
+            os.environ.pop(siem.TOKEN_NAME, None)
+            if old is not None:
+                os.environ[siem.TOKEN_NAME] = old
+
     def test_cleartext_to_another_machine_refused(self):
         with self.assertRaises(ConfigError):
             check_url("http://192.168.1.50:8088")

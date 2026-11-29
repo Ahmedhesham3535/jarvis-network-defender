@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.0 — Splunk integration (2026-11-29)
+- `jarvis/siem.py`: every live and capture alert is sent to Splunk's HTTP Event Collector (`index=jarvis`, sourcetype `jarvis:alert`).
+  - Detection never waits for Splunk: a background sender batches up to 50 events per request.
+  - Nothing is lost when Splunk is down: failed batches go to `output/siem_spool.jsonl` (capped at 5 MB) and are replayed automatically.
+  - Heartbeat every 5 minutes (`jarvis:health`), so Splunk can alert when the sensor goes silent (T1562, Impair Defenses).
+- Token safety: `JARVIS_HEC_TOKEN` environment variable only, never logged or shown; cleartext http refused to other machines; certificate verification for remote Splunk; no proxies; no redirects.
+- HUD: SIEM chip and a SIEM row with a **Test** button; Splunk errors are explained in plain words (token rejected, index missing, offline · N waiting).
+- `docs/SPLUNK.md`: 5-minute setup (least-privilege token, firewall rule), plus searches: all alerts, **confirmed brute force** (Jarvis T1110 + Windows 4625 from the same IP), brute force that succeeded, sensor went silent, top attackers.
+- 15 new tests (122 total) against a fake HEC server, including token-leak, redirect and proxy checks.
+
 ## v0.8.1 — HUD fit and safety (2026-11-28)
 - The right column fits shorter screens (laptops at 125–150% scaling): the MITRE board shows all techniques, the sensor graph shrinks to fit, and scrollbars are thin and themed.
 - Fix: reloading the HUD window kept no token and silently fell back to demo mode, showing made-up alerts. The token now survives a reload (sessionStorage, dies with the window), and demo mode only runs when explicitly requested (#demo or file://).

@@ -59,6 +59,7 @@ sequenceDiagram
 | Brain | streaming answer from Ollama/Claude | `voice.say` per sentence + `after` |
 | Ears | microphone → Vosk; each chunk tagged "recorded while Jarvis was speaking?" | `after(0, …)` |
 | Voice | sentence queue → Piper/SAPI audio, interruptible between 0.2 s chunks | — |
+| SIEM sender | queue → batched HEC POSTs, spool on failure, heartbeat every 5 min | `log()` events only |
 
 Tk widgets are only touched on the main thread. Every worker hands results over with `after(0, …)`.
 
@@ -75,6 +76,7 @@ Tk widgets are only touched on the main thread. Every worker hands results over 
 | `netinfo.py` | active interface/IP/router/subnet, vendor lookup, random-MAC test, scan guardrails |
 | `analyzer.py` | capture summary, observations, status, narration, briefing |
 | `alerts.py` | alert schema (CIM-style), JSONL output |
+| `siem.py` | Splunk HEC sender: queue, batches, disk spool + replay, heartbeat, TLS/token rules |
 | `report.py` | HTML report |
 | `brain.py` | system prompt, untrusted-data context, Ollama + Claude streaming, sentence splitter |
 | `ears.py` | Vosk recognizer, wake word, push-to-talk, barge-in ("Jarvis, stop") |
@@ -103,4 +105,4 @@ Tk widgets are only touched on the main thread. Every worker hands results over 
 }
 ```
 
-Field names follow Splunk's Common Information Model, so the planned HEC integration needs no renaming.
+Field names follow Splunk's Common Information Model, so alerts go to HEC without renaming (see [SPLUNK.md](SPLUNK.md)).

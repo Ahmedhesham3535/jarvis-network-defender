@@ -124,6 +124,7 @@
       chip("Guardian", g.starting ? "starting…" : g.running ? "active" : "off", g.running ? "green" : g.starting ? "accent" : ""),
       chip("Brain", state.brain.label, state.brain.level),
       chip("Ears", state.ears.label, state.ears.level),
+      chip("SIEM", state.siem ? state.siem.short : "off", state.siem ? state.siem.level : ""),
       chip("Voice", state.voice.enabled ? (state.voice.speaking ? "speaking" : "on") : "off",
         state.voice.speaking ? "accent" : state.voice.enabled ? "green" : ""));
   }
@@ -313,6 +314,12 @@
     $("tg-voice").checked = state.voice.enabled;
     $("tg-wake").checked = !!state.ears.wake;
     $("tg-wake").disabled = !state.ears.ready;
+    const siem = state.siem || { state: "off", label: "off", level: "", detail: "" };
+    const ss = $("siem-status");
+    ss.textContent = siem.state === "off" ? "off - set JARVIS_HEC_TOKEN" : siem.label;
+    ss.className = "siem-status " + (siem.level || "");
+    ss.title = siem.state === "connected" ? `index=${siem.index} · ${siem.url}` : siem.detail || "";
+    $("btn-siem").disabled = siem.state === "off";
     const talk = $("btn-talk");
     talk.classList.toggle("on", !!state.ears.listening);
     talk.textContent = state.ears.listening ? "Listening…" : "Talk";
@@ -400,6 +407,7 @@
   $("btn-report").addEventListener("click", () => act("report"));
   $("btn-folder").addEventListener("click", () => act("folder"));
   $("btn-brain").addEventListener("click", () => act("check_brain"));
+  $("btn-siem").addEventListener("click", () => act("siem_test"));
   $("model").addEventListener("change", (e) => act("model", { model: e.target.value }));
   $("tg-voice").addEventListener("change", (e) => act("voice", { on: e.target.checked }));
   $("tg-wake").addEventListener("change", (e) => act("wake", { on: e.target.checked }));
@@ -453,6 +461,7 @@
         { id: "T1557.002", name: "ARP Cache Poisoning", rule: "ARP spoofing", tactic: "Credential Access", count: 0 },
         { id: "T1200", name: "Hardware Additions", rule: "New device", tactic: "Initial Access", count: 0 }],
       analysis: null,
+      siem: { state: "connected", label: "Splunk · 0 sent", short: "0 sent", level: "green", detail: "ok", sent: 0, index: "jarvis", url: "https://127.0.0.1:8088" },
       captures: [{ name: "demo_bruteforce.pcap", size: 45000, modified: t0 }, { name: "demo_port_scan.pcap", size: 59000, modified: t0 },
         { name: "demo_clean.pcap", size: 9000, modified: t0 }],
     };
@@ -475,6 +484,9 @@
       const score = Math.min(100, st.alerts.reduce((n, x) => n + ({ high: 45, medium: 22, low: 8 })[x.severity], 0));
       st.threat = { score, level: score >= 45 ? "red" : score >= 8 ? "amber" : "green", recent: st.alerts.length };
       st.guardian.alerts = st.alerts.length;
+      st.siem.sent += 1;
+      st.siem.label = `Splunk · ${st.siem.sent} sent`;
+      st.siem.short = `${st.siem.sent} sent`;
       const dev = st.network.devices.find((d) => d.ip === a.src_ip);
       if (dev) dev.threat = a.severity === "low" ? "suspect" : "attacker";
       log("alert", `ALERT [${a.severity.toUpperCase()}] ${a.rule}: ${a.description}`);

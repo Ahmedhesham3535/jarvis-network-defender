@@ -28,6 +28,7 @@ from .brain import ALL_MODELS, KEY_NAME, Brain, BrainError, is_cloud
 from .domains import describe
 from .ears import Ears, ears_status
 from .guardian import Guardian
+from .siem import SplunkHEC
 from .inventory import Inventory, describe_device, scan_network, summarize_scan
 from .voice import Voice
 
@@ -82,6 +83,7 @@ class JarvisCore:
         self.last_result: Optional[Dict] = None
         self.busy = {"scanning": False, "analyzing": False, "guardian_starting": False}
         self._last_alert_spoken = 0.0
+        self.siem = SplunkHEC(self.output_dir, log=self.log, heartbeat=self._heartbeat)
 
     # ================================================================== startup / shutdown
 
@@ -93,6 +95,9 @@ class JarvisCore:
         threading.Thread(target=self._find_network, daemon=True).start()
         threading.Thread(target=self._check_ears, daemon=True).start()
         threading.Thread(target=self._report_voice, daemon=True).start()
+        self.siem.start()
+        if self.siem.state == "error":
+            self.log(f"SIEM: {self.siem.detail}")
 
     def _find_network(self):
         """Know our own IP/MAC/router from the start, so the radar can place this laptop."""
@@ -113,6 +118,15 @@ class JarvisCore:
         except Exception:
             pass
         self.voice.stop()
+        self.siem.stop()
+
+    def _heartbeat(self) -> Dict:
+        """What Jarvis tells Splunk every 5 minutes: I'm alive, and this is what I'm doing."""
+        g = self.guardian
+        st = g.stats() if g.running else {}
+        return {"status": "alive", "version": __version__, "guardian_running": g.running,
+                "packets": st.get("packets", 0), "alerts_live": st.get("alerts", 0),
+                "running_seconds": st.get("running_seconds", 0)}
 
     # ================================================================== events & state
 
@@ -170,6 +184,7 @@ class JarvisCore:
             "mitre": [dict(d, count=counts[d["id"]]) for d in DETECTIONS],
             "analysis": self._analysis_view(),
             "captures": self._captures(),
+            "siem": self.siem.status(),
         }
 
     @staticmethod
@@ -245,6 +260,7 @@ class JarvisCore:
             "model": lambda: self.choose_model(str(args.get("model", ""))),
             "check_brain": lambda: threading.Thread(target=self.check_brain, daemon=True).start(),
             "folder": lambda: _open_path(self.output_dir),
+            "siem_test": self.siem.test,
         }
         handler = handlers.get(name)
         if handler is None:
@@ -506,6 +522,7 @@ class JarvisCore:
         except OSError:
             pass
         self._emit("alert", alert=self._public_alert(alert))
+        self.siem.send_alert(alert, source="jarvis:guardian")
         self.log(f"ALERT [{alert['severity'].upper()}] {alert['rule']}: {alert['description']}", who="alert")
         now = time.time()
         if now - self._last_alert_spoken > 15 or alert["severity"] == "high":
@@ -546,6 +563,7 @@ class JarvisCore:
                         self.alerts.appendleft(dict(a, _ts=now))
                 for a in result["alerts"]:
                     self._emit("alert", alert=a)
+                    self.siem.send_alert(a, source=f"jarvis:capture:{name}")
                 self.log(result["narration"])
                 self.say(result["briefing"], log=False)
             except Exception as exc:

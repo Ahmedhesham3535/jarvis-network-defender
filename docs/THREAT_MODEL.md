@@ -8,7 +8,7 @@ Jarvis processes attacker-controlled data (network traffic), runs with network-c
 |---|---|
 | Captured traffic | Can contain credentials, cookies and browsing history |
 | Device inventory (`output/devices.json`) | Map of the home network |
-| API keys (`ANTHROPIC_API_KEY`, later a Splunk HEC token) | Cost and account takeover |
+| API keys and tokens (`ANTHROPIC_API_KEY`, `JARVIS_HEC_TOKEN`) | Cost and account takeover |
 | The user's trust in Jarvis's alerts | A tool that can be fooled, or that cries wolf, is worse than none |
 
 ## Threats and mitigations
@@ -31,6 +31,8 @@ Jarvis processes attacker-controlled data (network traffic), runs with network-c
 - The Claude endpoint is a constant (`https://api.anthropic.com/v1`). The key can't be redirected to another host through configuration.
 - HTTP errors are re-raised with `from None` and a short summary, so the request object (and its headers) is never chained into tracebacks. A unit test checks that a rejected key never appears in the error text.
 - `doctor.bat` reports only *whether* a key is set, never its value.
+- The Splunk HEC token is least-privilege (write-only, `index=jarvis` only). The sender refuses cleartext `http://` to any other machine, verifies certificates for remote Splunk, ignores proxy settings and never follows redirects, so the token can't be sent anywhere but the configured HEC. It never appears in status, logs or the disk spool (tested).
+- Setup advice avoids PowerShell `setx` for tokens: PowerShell's history file would keep the token in plain text.
 - `.env`, `output/`, captures and logs are in `.gitignore`.
 
 ### 4. Data leaving the laptop
@@ -44,6 +46,8 @@ Jarvis processes attacker-controlled data (network traffic), runs with network-c
 - No exploitation, spoofing or packet-injection features exist in Jarvis. Those belong to Ultron, in an isolated lab.
 
 ### 6. Evasion and tampering with detections
+- **Silencing the sensor.** If an attacker (or a crash) stops Jarvis, the alerts stop too. Jarvis sends a heartbeat to Splunk every 5 minutes, and `docs/SPLUNK.md` has a search that alerts when it goes quiet (T1562).
+- **Fake events in Splunk.** Anyone holding the HEC token can write fake alerts to `index=jarvis`. It's write-only and limited to that index, and port 8088 is firewalled from the network.
 - **Baseline poisoning (ARP):** if an attacker is already spoofing when Guardian starts, a naive tool would learn the attacker's MAC as "the router". Guardian learns the router MAC with an **active ARP request first** and never overwrites it from passive traffic.
 - **Alert flooding:** cooldowns (5 minutes per rule and key) keep an attacker from drowning the user in alerts or speech.
 - **Known gaps (documented, not hidden):** slow scans below threshold; traffic between other devices is invisible on Wi-Fi; MAC addresses can be cloned, so a cloned known MAC won't be "new".

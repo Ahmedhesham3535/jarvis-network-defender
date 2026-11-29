@@ -9,7 +9,7 @@
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1110%20%7C%20T1557.002%20%7C%20T1200-red)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.8.1**). The core IDS works and has been tested against real attacks on my home network; Splunk integration, more detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.9.0**). The core IDS works and has been tested against real attacks on my home network, and alerts now flow into Splunk. More detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
 ![Jarvis SOC command center](docs/images/hud.jpg)
 *The SOC command-center HUD (demo scenario): a lab VM sweeps the network, port-scans the laptop (escalating LOW → HIGH), then brute-forces RDP. The radar shows the attacker, the MITRE board lights up the techniques that fired.*
@@ -28,7 +28,7 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 | 🧠 **AI analyst brain** | Answers questions about your traffic in plain English. Runs **local by default** (Ollama, `qwen3.5`); **Claude** (Haiku / Sonnet) is an optional opt-in cloud brain. |
 | 🖥 **SOC command-center HUD** | A live radar of your network (attackers pulse red), threat level, alert feed, MITRE ATT&CK coverage board, sensor activity graph and the Jarvis console, served by a hardened local server. |
 | 🎙 **Voice in, voice out** | Wake word *"Jarvis"* or push-to-talk (offline Vosk speech recognition), a neural British voice (offline Piper TTS), streaming speech, and *"Jarvis, stop"* to interrupt. |
-| 📄 **SOC-style alerts** | Every alert has severity, MITRE technique, evidence, and a recommended next step. Field names follow Splunk's CIM, and alerts are saved as JSON Lines, ready for Splunk HEC. |
+| 📄 **SOC-style alerts** | Every alert has severity, MITRE technique, evidence, and a recommended next step. Field names follow Splunk's CIM. Alerts are saved as JSON Lines and sent to **Splunk** over HEC, where they are correlated with Windows logs ([setup](docs/SPLUNK.md)). |
 
 ![Capture analysis of a demo port scan](docs/images/capture-analysis.jpg)
 *Analyzing a demo capture: a 300-port scan detected as T1046, plus cleartext FTP/Telnet observations.*
@@ -65,7 +65,8 @@ flowchart LR
     G --> I
     D --> AL[alerts.py<br/>CIM-style alerts + MITRE]
     LD --> AL
-    AL --> J[(alerts.jsonl<br/>→ Splunk HEC next)]
+    AL --> J[(alerts.jsonl)]
+    AL --> SP[siem.py<br/>HEC sender + spool] --> SPL[(Splunk<br/>index=jarvis)]
     AL --> UI[app.py<br/>dark GUI]
     UI --> V[voice.py<br/>Piper TTS]
     E[ears.py<br/>Vosk STT] --> UI
@@ -164,15 +165,16 @@ jarvis/
   netinfo.py        local network discovery, vendor lookup, scan guardrails
   analyzer.py       summary, observations, status, spoken briefing
   alerts.py         CIM-style alerts → alerts.jsonl
+  siem.py           Splunk HEC sender: batching, disk spool, heartbeat, token safety
   report.py         HTML report (escaped, CSP)
   brain.py          AI analyst: Ollama (local) or Claude (opt-in), streaming
   ears.py           Vosk speech recognition, wake word, barge-in
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              107 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              122 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
-docs/               architecture, detections, security, changelog
+docs/               architecture, detections, threat model, Splunk setup + searches
 ```
 
 ## Testing
@@ -190,7 +192,8 @@ The tests use synthetic packets: SYN scans, ARP spoofing and DHCP with hostnames
 - [x] Voice commands, wake word, neural voice, interruptible streaming speech (v0.4–v0.5)
 - [x] Optional Claude brain (v0.5.1)
 - [x] **Guardian live monitoring + device inventory** (v0.6)
-- [ ] Send alerts to **Splunk** via HTTP Event Collector, and a daily SOC briefing from Splunk searches
+- [x] **Splunk** via HTTP Event Collector, with a network + host brute-force correlation (v0.9)
+- [ ] Daily SOC briefing built from Splunk searches
 - [x] **Brute force / password guessing (T1110)** with two-speed detection and escalation (v0.7)
 - [x] **SOC command-center HUD** with a hardened local server (v0.8)
 - [ ] More detections: cleartext credentials (T1040), SYN flood (T1498), DNS tunneling (T1071.004), beaconing

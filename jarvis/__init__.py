@@ -9,4 +9,4 @@ Package layout (one job per file):
     voice.py       -> offline text-to-speech so Jarvis can talk
 """
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"

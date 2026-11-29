@@ -34,6 +34,9 @@ Least privilege: this token can only *write* to `index=jarvis`. If it ever leaks
 add fake events to that index, but they can't read your data or touch the `windows` index.
 
 **4. Give Jarvis the token, as an environment variable, never in code.**
+Easiest: double-click **`Connect Splunk.bat`** and type your Splunk username and password. It asks
+Splunk's API on this machine for the `jarvis` token and saves it for your Windows account; the
+token is never shown, copied or written to a file. Or by hand:
 Start menu → "Edit environment variables for your account" → New →
 Name `JARVIS_HEC_TOKEN`, Value: the token → OK.
 

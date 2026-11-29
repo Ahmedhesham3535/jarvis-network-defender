@@ -8,6 +8,7 @@
 - Token safety: `JARVIS_HEC_TOKEN` environment variable only, never logged or shown; cleartext http refused to other machines; certificate verification for remote Splunk; no proxies; no redirects.
 - HUD: SIEM chip and a SIEM row with a **Test** button; Splunk errors are explained in plain words (token rejected, index missing, offline · N waiting).
 - `docs/SPLUNK.md`: 5-minute setup (least-privilege token, firewall rule), plus searches: all alerts, **confirmed brute force** (Jarvis T1110 + Windows 4625 from the same IP), brute force that succeeded, sensor went silent, top attackers.
+- `Connect Splunk.bat`: type your Splunk login once, and it fetches the `jarvis` HEC token from Splunk's local API and saves it as `JARVIS_HEC_TOKEN`; the token is never shown, copied or written to a file.
 - The SIEM **Test** button looks for the token again, so a token added after Jarvis started works without a restart.
 - 16 new tests (123 total) against a fake HEC server, including token-leak, redirect and proxy checks.
 

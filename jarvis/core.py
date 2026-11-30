@@ -118,7 +118,11 @@ class JarvisCore:
         except Exception:
             pass
         self.voice.stop()
-        self.siem.stop()
+        try:
+            goodbye = self._heartbeat()
+        except Exception:
+            goodbye = {}
+        self.siem.stop(goodbye=goodbye)
 
     def _heartbeat(self) -> Dict:
         """What Jarvis tells Splunk every 5 minutes: I'm alive, and this is what I'm doing."""

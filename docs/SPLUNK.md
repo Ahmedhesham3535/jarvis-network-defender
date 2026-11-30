@@ -136,14 +136,17 @@ index=windows (EventCode=4625 OR EventCode=4624)
 ### Jarvis went silent (sensor tampering, T1562)
 
 ```spl
-index=jarvis sourcetype="jarvis:health" earliest=-15m
-| stats count
-| where count = 0
+index=jarvis sourcetype="jarvis:health" earliest=-60m
+| stats latest(_time) AS last latest(status) AS status
+| where status!="stopping" AND now()-last > 900
+| eval minutes_silent=round((now()-last)/60)
 ```
 
-Alert every 5 minutes. Expect it to fire whenever *you* close Jarvis or the laptop sleeps;
-in a lab that's the trade-off. A real SOC investigates every silent sensor, because attackers
-switch sensors off first.
+Alert every 5 minutes (saved as *Jarvis - Sensor went silent (T1562)*). When you close Jarvis
+normally, it sends a last heartbeat with `status=stopping`, so this only fires when Jarvis was
+running in the last hour and then **stopped without saying goodbye**: killed, crashed, or the
+laptop went to sleep. A real SOC investigates every silent sensor, because attackers switch
+sensors off first.
 
 ### Who attacked most
 

@@ -144,6 +144,13 @@ class SiemTests(unittest.TestCase):
         with open(s.spool_path) as f:
             self.assertEqual(json.loads(f.readline())["event"]["alert_id"], "a1")
 
+    def test_normal_shutdown_says_goodbye(self):
+        s = self.make()
+        s.start()
+        s.stop(1.0, goodbye={"version": "x"})
+        last = [e for e in self.fake.events if e["sourcetype"] == "jarvis:health"][-1]
+        self.assertEqual(last["event"]["status"], "stopping")
+
     def test_stop_saves_unsent_queue(self):
         s = self.make()                                            # never started
         s.send_alert(ALERT, source="jarvis:guardian")

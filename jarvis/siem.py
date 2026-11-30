@@ -166,10 +166,17 @@ class SplunkHEC:
             self._thread = threading.Thread(target=self._run, name="siem", daemon=True)
             self._thread.start()
 
-    def stop(self, timeout: float = 3.0):
+    def stop(self, timeout: float = 3.0, goodbye: Optional[Dict] = None):
+        """Stop the sender. With `goodbye`, send a final 'stopping' heartbeat first, so Splunk can
+        tell a normal shutdown apart from a sensor that was killed (the T1562 alert ignores it)."""
         self._stop.set()
         if self._thread:
             self._thread.join(timeout)
+        if goodbye is not None and self.enabled:
+            self.send_health(dict(goodbye, status="stopping"))
+            items = self._drain()
+            if items and not self._post(items, timeout=3):
+                self._spool(items)
         self._spool_queue()                  # anything not sent yet survives the shutdown
 
     def send_alert(self, alert: Dict, source: str):
@@ -260,13 +267,13 @@ class SplunkHEC:
                 break
         return batch
 
-    def _post(self, batch: List[Dict]) -> bool:
+    def _post(self, batch: List[Dict], timeout: float = 10) -> bool:
         body = "".join(json.dumps(item, separators=(",", ":")) for item in batch).encode()
         req = urllib.request.Request(self.url + "/services/collector/event", data=body, method="POST",
                                      headers={"Authorization": "Splunk " + self._token,
                                               "Content-Type": "application/json"})
         try:
-            with self._opener.open(req, timeout=10) as resp:
+            with self._opener.open(req, timeout=timeout) as resp:
                 resp.read(4096)
             self.sent += len(batch)
             self.last_ok = time.time()
@@ -307,13 +314,16 @@ class SplunkHEC:
             except OSError:
                 self.dropped += len(items)
 
-    def _spool_queue(self):
+    def _drain(self) -> List[Dict]:
         items = []
         while True:
             try:
                 items.append(self._q.get_nowait())
             except queue.Empty:
-                break
+                return items
+
+    def _spool_queue(self):
+        items = self._drain()
         if items:
             self._spool(items)
 

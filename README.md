@@ -172,7 +172,7 @@ jarvis/
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              123 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              124 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
 docs/               architecture, detections, threat model, Splunk setup + searches
 ```

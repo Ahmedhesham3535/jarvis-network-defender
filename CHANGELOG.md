@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.0 — Per-network profiles (2026-11-30)
+- Found in real use: on a friend's Wi-Fi (also 192.168.1.x, also a Huawei router), Jarvis compared every device with the home list and raised "new device" for that network's router. One baseline for every network doesn't work for a laptop.
+- Each network now has its own device list, identified by the **router's MAC address** (IP ranges repeat everywhere); the Wi-Fi name (SSID) is kept for display.
+- **Learning mode:** on a network Jarvis has never seen, it learns the devices for 10 minutes without new-device alerts. Every attack rule (scans, sweeps, brute force, ARP spoofing) stays on.
+- **New detection: Known Wi-Fi name, unknown router (T1557.004 Evil Twin).** A trusted network's name answered by a router Jarvis has never seen for it raises a MEDIUM alert.
+- Guardian notices moving to another Wi-Fi within about 30 seconds and switches profiles without a restart.
+- HUD: network name with trusted / learning / not trusted badge, and a **Trust this network** button. Live alerts carry a `network` field (searchable in Splunk).
+- The old single device list is kept as "Home" and claimed automatically when its router answers.
+- 13 new tests (137 total).
+
 ## v0.9.0 — Splunk integration (2026-11-29)
 - `jarvis/siem.py`: every live and capture alert is sent to Splunk's HTTP Event Collector (`index=jarvis`, sourcetype `jarvis:alert`).
   - Detection never waits for Splunk: a background sender batches up to 50 events per request.

@@ -273,6 +273,20 @@
     }
     svg.replaceChildren(...kids);
     $("net-note").textContent = net.known ? `${net.online} online · ${net.known} known` : "no scan yet";
+    renderProfile(net.profile);
+  }
+  function renderProfile(p) {
+    const box = $("net-profile");
+    box.hidden = !p;
+    if (!p) return;
+    $("np-name").textContent = p.name;
+    $("np-name").title = p.router_mac ? `router ${p.router_mac}` : "";
+    const badge = $("np-badge");
+    const learning = p.learning_seconds > 0;
+    badge.textContent = learning ? `learning · ${Math.ceil(p.learning_seconds / 60)} min left`
+      : p.trusted ? "trusted" : "not trusted";
+    badge.className = "np-badge " + (learning ? "learning" : p.trusted ? "trusted" : "untrusted");
+    $("btn-trust").hidden = p.trusted;
   }
   function shortName(name) {
     if (!name) return "unknown";
@@ -407,6 +421,7 @@
   $("btn-folder").addEventListener("click", () => act("folder"));
   $("btn-brain").addEventListener("click", () => act("check_brain"));
   $("btn-siem").addEventListener("click", () => act("siem_test"));
+  $("btn-trust").addEventListener("click", () => act("trust_network"));
   $("model").addEventListener("change", (e) => act("model", { model: e.target.value }));
   $("tg-voice").addEventListener("change", (e) => act("voice", { on: e.target.checked }));
   $("tg-wake").addEventListener("change", (e) => act("wake", { on: e.target.checked }));
@@ -451,14 +466,16 @@
         { ip: "192.168.1.5", name: "phone or tablet (private MAC)", role: "device", online: false, private_mac: true, mac: "da:00:00:00:00:05" },
         { ip: "192.168.1.6", name: "phone or tablet (private MAC)", role: "device", online: true, private_mac: true, mac: "da:00:00:00:00:06" },
         { ip: "192.168.1.8", name: "AltoBeam (China) Inc.", role: "device", online: true, vendor: "AltoBeam", mac: "aa:aa:aa:00:00:08" },
-        { ip: "192.168.1.66", name: "VMware, Inc.", role: "device", online: true, vendor: "VMware", mac: "aa:aa:aa:00:00:66" }] },
+        { ip: "192.168.1.66", name: "VMware, Inc.", role: "device", online: true, vendor: "VMware", mac: "aa:aa:aa:00:00:66" }],
+        profile: { name: "Home Wi-Fi", ssid: "Home Wi-Fi", trusted: true, router_mac: "aa:aa:aa:00:00:01", learning_seconds: 0, known_networks: 2 } },
       alerts: [],
       mitre: [
         { id: "T1046", name: "Network Service Discovery", rule: "Port scan", tactic: "Discovery", count: 0 },
         { id: "T1018", name: "Remote System Discovery", rule: "Network sweep", tactic: "Discovery", count: 0 },
         { id: "T1110", name: "Brute Force", rule: "Brute force / password guessing", tactic: "Credential Access", count: 0 },
         { id: "T1557.002", name: "ARP Cache Poisoning", rule: "ARP spoofing", tactic: "Credential Access", count: 0 },
-        { id: "T1200", name: "Hardware Additions", rule: "New device", tactic: "Initial Access", count: 0 }],
+        { id: "T1200", name: "Hardware Additions", rule: "New device", tactic: "Initial Access", count: 0 },
+        { id: "T1557.004", name: "Evil Twin", rule: "Known Wi-Fi name, unknown router", tactic: "Credential Access", count: 0 }],
       analysis: null,
       siem: { state: "connected", label: "Splunk · 0 sent", short: "0 sent", level: "green", detail: "ok", sent: 0, index: "jarvis", url: "https://127.0.0.1:8088" },
       captures: [{ name: "demo_bruteforce.pcap", size: 45000, modified: t0 }, { name: "demo_port_scan.pcap", size: 59000, modified: t0 },

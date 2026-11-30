@@ -137,3 +137,18 @@ HTTP, FTP, Telnet, POP3, IMAP and similar protocols send data, sometimes credent
 | Capture rules | Click **Create demo captures**, then analyze `demo_port_scan.pcap` and `demo_bruteforce.pcap` | 300-port scan (T1046); 60-attempt SSH brute force (T1110, HIGH, status RED) |
 
 The automated tests (`tests/test_v06.py`) build these same attacks from real scapy packets and run them through the live sensor's packet handler.
+
+
+## Per-network profiles and Evil Twin (T1557.004) — v0.10
+
+**Why:** a laptop moves between networks that all look alike (192.168.1.x, router at .1). On a friend's Wi-Fi, Jarvis compared every device with the home list and called that network's router "new". The fix is the same idea as asset inventory in a SOC: *know which environment you're in before judging what's normal.*
+
+**Identity of a network = the router's MAC address**, learned by the active ARP check at Guardian start (the same check that protects against baseline poisoning). IPs and subnets repeat everywhere; the router's hardware address doesn't. The Wi-Fi name (SSID, from `netsh wlan show interfaces`) is stored for display only, because anyone can name a network anything.
+
+**Learning mode:** the first time Jarvis sees a network, it records its devices for 10 minutes without new-device alerts. Every attack rule keeps running: an ARP spoof in a café is the attack you're most likely to meet, so it's never muted. The first network Jarvis ever sees (normally home) is trusted at once; others can be trusted with the HUD button.
+
+**Evil Twin:** if you connect to a Wi-Fi whose **name** belongs to a *trusted* network, but the **router MAC** is one Jarvis has never seen for it, Jarvis raises *Known Wi-Fi name, unknown router* (MEDIUM, T1557.004). That is what a fake access point looks like from the victim's side. Expected false positives: a new router, or a mesh/extender node with its own MAC. Trusting the network once fixes it. Names of *untrusted* networks don't trigger it (big public Wi-Fi often has many access points with one name).
+
+**Switching networks while running:** every 30 s Guardian re-reads the routing table and SSID. If the IP, router, subnet or SSID changed, it switches profiles and re-runs the router check. A change of adapter (Wi-Fi → cable) needs a Guardian restart, and Jarvis says so.
+
+**Limits:** an attacker who clones the real router's MAC *and* the SSID defeats the evil-twin check (it then looks like home). ARP spoofing and the encrypted-Wi-Fi handshake (WPA2/3) are the remaining protections there.

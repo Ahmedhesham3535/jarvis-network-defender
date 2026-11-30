@@ -46,6 +46,7 @@ DETECTIONS = [
     {"id": "T1110", "name": "Brute Force", "rule": "Brute force / password guessing", "tactic": "Credential Access"},
     {"id": "T1557.002", "name": "ARP Cache Poisoning", "rule": "ARP spoofing", "tactic": "Credential Access"},
     {"id": "T1200", "name": "Hardware Additions", "rule": "New device", "tactic": "Initial Access"},
+    {"id": "T1557.004", "name": "Evil Twin", "rule": "Known Wi-Fi name, unknown router", "tactic": "Credential Access"},
 ]
 THREAT_POINTS = {"high": 45, "medium": 22, "low": 8}
 THREAT_WINDOW = 900              # alerts in the last 15 minutes drive the threat level
@@ -77,7 +78,8 @@ class JarvisCore:
         self.ears_state = {"label": "checking…", "level": "muted", "ready": False, "listening": False}
 
         self.inventory = Inventory(os.path.join(self.output_dir, "devices.json"))
-        self.guardian = Guardian(self.inventory, on_alert=self._live_alert, log=self.log)
+        self.guardian = Guardian(self.inventory, on_alert=self._live_alert, log=self.log,
+                                 on_network=self._entered_network)
         self.network: Optional[Dict] = None
         self.alerts: deque = deque(maxlen=200)        # live + capture alerts, newest first
         self.last_result: Optional[Dict] = None
@@ -105,6 +107,10 @@ class JarvisCore:
             from .netinfo import local_network
             if self.network is None:
                 self.network = local_network()
+                from .netinfo import wifi_ssid
+                self.network["ssid"] = wifi_ssid()
+                self.inventory.guess_network(self.network["ssid"], self.network.get("gateway"),
+                                             self.network.get("cidr"))
         except Exception:
             pass                       # no network yet - the scan or Guardian will find it later
 
@@ -218,7 +224,8 @@ class JarvisCore:
                             "online": True, "role": "external" if not ip.startswith(("192.168.", "10.", "172."))
                             else "device", "threat": "attacker" if ip in attackers else "suspect"})
         return {"me": {k: me.get(k) for k in ("ip", "mac", "gateway", "cidr", "iface_name")},
-                "devices": devices, "online": len(online_macs), "known": len(self.inventory.devices)}
+                "devices": devices, "online": len(online_macs), "known": len(self.inventory.devices),
+                "profile": self.inventory.public_profile(now)}
 
     def _analysis_view(self) -> Optional[Dict]:
         r = self.last_result
@@ -265,6 +272,7 @@ class JarvisCore:
             "check_brain": lambda: threading.Thread(target=self.check_brain, daemon=True).start(),
             "folder": lambda: _open_path(self.output_dir),
             "siem_test": self.siem.test,
+            "trust_network": lambda: self.trust_network(str(args.get("name", ""))[:40]),
         }
         handler = handlers.get(name)
         if handler is None:
@@ -481,6 +489,8 @@ class JarvisCore:
             try:
                 result = scan_network(self.inventory, log=self.log)
                 self.network = result["network"]
+                if result.get("entered", {}).get("status") == "known":
+                    self._entered_network(result["entered"])
                 self.say(summarize_scan(result), log=True)
             except Exception as exc:
                 self.log(f"Network scan failed: {exc}")
@@ -518,7 +528,7 @@ class JarvisCore:
 
     def _live_alert(self, alert: Dict):
         """Called by Guardian's capture thread for every new live alert."""
-        alert = dict(alert, _ts=time.time())
+        alert = dict(alert, _ts=time.time(), network=self.inventory.public_profile()["name"])
         with self._lock:
             self.alerts.appendleft(alert)
         try:
@@ -537,11 +547,29 @@ class JarvisCore:
                               if alert.get("escalated") else f"Alert, sir. Port scan detected from {alert['src_ip']}."),
                 "ARP spoofing": "Warning, sir. Someone is impersonating your router. Possible man in the middle attack.",
                 "New device on the network": "A new device just joined your network.",
+                "Known Wi-Fi name, unknown router": "Warning, sir. This Wi-Fi has your trusted network's name, "
+                                                     "but the router is not the one I know. It could be an evil twin.",
                 "Network sweep (host discovery)": f"Heads up, sir. {alert['src_ip']} is sweeping the network.",
                 "Password guessing": f"Sir, someone at {alert['src_ip']} keeps trying to log in to {service}.",
                 "Brute force": f"Warning, sir. Brute force attack on {service} from {alert['src_ip']}.",
             }
             self.voice.say(spoken.get(alert["rule"], f"Alert: {alert['rule']}."))
+
+    def _entered_network(self, result: Dict):
+        """Guardian or a scan worked out which network we're on."""
+        p = result["profile"]
+        if result["status"] == "new" and not p["trusted"]:
+            self.log(f"New network: {p['name']}. Learning its devices for {p['learning_seconds'] // 60} minutes - "
+                     "no new-device alerts meanwhile. Attack detection stays fully on.")
+            self.say("I don't know this network yet. I'll learn its devices for the next ten minutes. "
+                     "Attack detection stays on.")
+        elif result["status"] == "known":
+            self.log(f"Network: {p['name']}" + (" (trusted)." if p["trusted"] else " (not trusted)."))
+
+    def trust_network(self, name: str = ""):
+        p = self.inventory.trust(name.strip() or None)
+        self.inventory.save()
+        self.log(f"Network marked as trusted: {p['name']}. Its current devices are now your known devices.")
 
     # ---------------------------------------------------------------- captures
 

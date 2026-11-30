@@ -6,7 +6,9 @@ else's big network by accident.
 """
 
 import ipaddress
+import os
 import re
+import subprocess
 from typing import Dict, Optional
 
 MAX_SCAN_HOSTS = 1024
@@ -58,6 +60,31 @@ def scan_range(cidr: str, my_ip: Optional[str] = None) -> ipaddress.IPv4Network:
             raise ValueError(f"{net} is too big to scan safely (max {MAX_SCAN_HOSTS} addresses).")
         net = ipaddress.ip_network(f"{my_ip}/24", strict=False)
     return net
+
+
+def wifi_ssid() -> Optional[str]:
+    """Name of the Wi-Fi network this laptop is connected to (Windows), or None (cable / unknown).
+    The name is chosen by whoever runs the access point, so it is treated as untrusted text."""
+    if os.name != "nt":
+        return None
+    try:
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out)
+    connected = re.search(r"^\s*State\s*:\s*connected\s*$", text, re.M | re.I)
+    m = re.search(r"^\s*SSID\s*:\s*(.+?)\s*$", text, re.M)       # "BSSID" lines don't match
+    return safe_text(m.group(1), 64) if m and connected else None
+
+
+def refresh_routes() -> None:
+    """scapy reads the routing table once; re-read it to notice a Wi-Fi change."""
+    try:
+        from scapy.all import conf
+        conf.route.resync()
+    except Exception:
+        pass
 
 
 def local_network() -> Dict:

@@ -23,6 +23,13 @@ Live rules (MITRE ATT&CK):
   - Brute force / password guessing    T1110      Brute Force (T1110.001 Password Guessing)
   - Network sweep (host discovery)     T1018      Remote System Discovery (one device asking
                                                    "who has IP x?" for many addresses - e.g. nmap -sn, Fing)
+  - Known Wi-Fi name, unknown router   T1557.004  Evil Twin (a trusted network's name answered by
+                                                   a router Jarvis has never seen for it)
+
+Per-network profiles (v0.10): the device list is kept per network, identified by the router's
+MAC. On a network Jarvis doesn't know, it learns the devices for 10 minutes without "new device"
+alerts; every attack rule stays on. Moving to another Wi-Fi while Guardian runs is noticed
+within ~30 seconds and the profile is switched.
 """
 
 import threading
@@ -34,7 +41,7 @@ from .alerts import SEVERITY_RANK, _severity, build_alert, make_alert
 from .detections import PORT_SCAN_THRESHOLD, PORT_SCAN_WINDOW_SECONDS, BruteForceDetector
 from .inventory import Inventory, arp_sweep, describe_device
 from .models import PacketEvent
-from .netinfo import local_network, normalize_mac, safe_text, scan_range
+from .netinfo import local_network, normalize_mac, refresh_routes, safe_text, scan_range, wifi_ssid
 
 ALERT_COOLDOWN = 300          # don't repeat the same alert for 5 minutes
 NEW_ATTACK_AFTER = 600        # 10 quiet minutes after the last alert = the next scan is a NEW attack
@@ -42,6 +49,7 @@ IP_REASSIGN_AFTER = 600       # an old IP->MAC pairing unseen for 10 min is a no
 HOST_SWEEP_WINDOW = 60        # host discovery: distinct IPs asked for by one device ...
 HOST_SWEEP_THRESHOLD = 30     # ... within 60 s (a normal device asks for a handful)
 SWEEP_EVERY = 600             # active device check every 10 minutes while Guardian runs
+NET_CHECK_EVERY = 30          # did the laptop move to another Wi-Fi? (cheap: routing table + SSID)
 BPF_FILTER = ("arp or (udp and (port 67 or port 68)) or "
               "(tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn)")   # only what the rules need
 
@@ -242,8 +250,10 @@ class Guardian:
     """Live sensor: captures packets and runs the LiveDetector. Start/stop from any thread."""
 
     def __init__(self, inventory: Inventory, on_alert: Callable[[Dict], None],
-                 log: Callable[[str], None] = lambda _m: None):
+                 log: Callable[[str], None] = lambda _m: None,
+                 on_network: Callable[[Dict], None] = lambda _r: None):
         self.inventory = inventory
+        self.on_network = on_network
         self.on_alert = on_alert
         self.log = log
         self.net: Optional[Dict] = None
@@ -253,6 +263,7 @@ class Guardian:
         self.started = None
         self._sniffer = None
         self._stop = threading.Event()
+        self._warned_iface = False
 
     @property
     def running(self) -> bool:
@@ -263,6 +274,7 @@ class Guardian:
         from scapy.all import AsyncSniffer
 
         self.net = local_network()
+        self.net["ssid"] = wifi_ssid()
         self.detector = LiveDetector(self.inventory, self.net)
         self.packets = self.alerts = 0
         self._stop.clear()
@@ -353,10 +365,18 @@ class Guardian:
             self.log(f"Device check skipped: {exc}")
             return
         now = time.time()
+        if initial:
+            # Which network is this? The router's MAC (from the active ARP check) is its identity.
+            router = next((d["mac"] for d in found if d["ip"] == self.net.get("gateway")), None)
+            result = self.inventory.enter_network(router, self.net.get("ssid"), self.net.get("gateway"),
+                                                  self.net.get("cidr"), now)
+            if router:
+                self.detector.trust_gateway(router)
+            if result["status"] == "lookalike":
+                self._emit([self._evil_twin_alert(now, router, result["profile"])])
+            self.on_network(result)
         first = not self.inventory.baseline
         for d in found:
-            if d["ip"] == self.net.get("gateway") and initial:
-                self.detector.trust_gateway(d["mac"])
             self._emit(self.detector.feed_device(now, d["mac"], d["ip"], source="scan"))
         if self.net.get("mac"):
             self.inventory.observe(self.net["mac"], self.net["ip"], now, source="self")
@@ -364,9 +384,50 @@ class Guardian:
             self.inventory.baseline = True
         self.inventory.save()
 
+    def _evil_twin_alert(self, ts: float, router: Optional[str], profile: Dict) -> Dict:
+        ssid = profile.get("ssid") or "a trusted network"
+        return make_alert(
+            "Known Wi-Fi name, unknown router", "medium", "T1557.004", "Evil Twin",
+            self.net.get("gateway"), self.net.get("ip"),
+            f"You are connected to \"{ssid}\", the name of a network you trust, but the router answering "
+            f"({router or 'unknown MAC'}) is not the one Jarvis knows for it. An attacker can create a fake access "
+            "point with the same name (an \"evil twin\") to sit between you and the internet.",
+            "If you just replaced your router or added a mesh/extender, mark this network as trusted. If not: "
+            "disconnect, forget the network on this laptop, reconnect only next to your real router, and "
+            "avoid logging in to anything until you have.",
+            ts, router_mac=router, ssid=profile.get("ssid"))
+
+    def _network_changed(self) -> bool:
+        """Notice moving to another Wi-Fi while Guardian is running, and switch profiles."""
+        try:
+            refresh_routes()
+            now = local_network()
+            now["ssid"] = wifi_ssid()
+        except Exception:
+            return False
+        same = all(now.get(k) == self.net.get(k) for k in ("ip", "gateway", "cidr", "ssid"))
+        if same:
+            return False
+        if str(now.get("iface")) != str(self.net.get("iface")):
+            if not self._warned_iface:
+                self._warned_iface = True
+                self.log("The network adapter changed (e.g. Wi-Fi to cable). Restart Guardian to watch the new one.")
+            return False
+        where = now.get("ssid") or now.get("cidr")
+        self.log(f"Network changed: now on {where} ({now.get('ip')}). Switching Guardian to it.")
+        self.net = now
+        self.detector = LiveDetector(self.inventory, self.net)
+        self._sweep(initial=True)
+        return True
+
     def _sweeper(self) -> None:
-        while not self._stop.wait(SWEEP_EVERY):
-            self._sweep()
+        last_sweep = time.time()
+        while not self._stop.wait(NET_CHECK_EVERY):
+            if self._network_changed():
+                last_sweep = time.time()
+            elif time.time() - last_sweep >= SWEEP_EVERY:
+                self._sweep()
+                last_sweep = time.time()
 
 
 def _capture_help(exc: Optional[Exception]) -> str:

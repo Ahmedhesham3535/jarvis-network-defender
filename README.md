@@ -9,7 +9,7 @@
 ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-T1046%20%7C%20T1018%20%7C%20T1110%20%7C%20T1557.002%20%7C%20T1200-red)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.9.0**). The core IDS works and has been tested against real attacks on my home network, and alerts now flow into Splunk. More detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
+> 🚧 **Work in progress.** Jarvis is under active development (current version **v0.10.0**). The core IDS works and has been tested against real attacks on my home network, and alerts now flow into Splunk. More detections and *Ultron* (the attacker) are next. See the [roadmap](#roadmap).
 
 ![Jarvis SOC command center](docs/images/hud.jpg)
 *The SOC command-center HUD (demo scenario): a lab VM sweeps the network, port-scans the laptop (escalating LOW → HIGH), then brute-forces RDP. The radar shows the attacker, the MITRE board lights up the techniques that fired.*
@@ -44,7 +44,8 @@ Jarvis is the **defender** half of my *Jarvis vs Ultron* purple-team project. Ul
 | Network sweep (host discovery) | **T1018** Remote System Discovery | One device sends ARP "who has?" for ≥ 30 different IPs within 60 s. Visible to every host because ARP requests are broadcast. | live |
 | ARP spoofing of the router | **T1557.002** ARP Cache Poisoning | Another MAC claims the router's IP. The router's real MAC is learned from an **active check first**, so an attacker can't become the "truth". | live |
 | ARP change / IP conflict | **T1557.002** | The same IP flips to a different MAC within 10 minutes. A slower change counts as normal DHCP reuse and is ignored. | live |
-| New device on the network | **T1200** Hardware Additions | A MAC address not in the baseline inventory appears (via ARP, DHCP or a scan). | live + scan |
+| New device on the network | **T1200** Hardware Additions | A MAC address not in **this network's** inventory appears (via ARP, DHCP or a scan). Each network has its own list, keyed by the router's MAC; unknown networks get 10 minutes of quiet learning. | live + scan |
+| Known Wi-Fi name, unknown router | **T1557.004** Evil Twin | The SSID of a trusted network is answered by a router MAC Jarvis has never seen for it: a fake access point with your network's name. | live |
 | Cleartext protocols | (observation) | HTTP/FTP/Telnet/POP3/IMAP seen, with known-safe-over-HTTP services (OCSP, connectivity checks) tuned out. | capture |
 
 Every rule has a **cooldown**, so one attack produces one alert instead of a thousand, and **escalation**, so a growing attack is upgraded (LOW → MEDIUM → HIGH) instead of being muted. Details, tuning and lab test steps are in [docs/DETECTIONS.md](docs/DETECTIONS.md).
@@ -172,7 +173,7 @@ jarvis/
   voice.py          Piper neural TTS → SAPI → pyttsx3 fallback
   assistant.py      command allowlist (intents)
   domains.py        domain intelligence (who owns ocsp.*, gvt1.com, …)
-tests/              124 unit tests (fake Ollama/Claude servers, real scapy packets)
+tests/              137 unit tests (fake Ollama/Claude servers, real scapy packets)
 tools/doctor.py     diagnostics
 docs/               architecture, detections, threat model, Splunk setup + searches
 ```
@@ -194,6 +195,7 @@ The tests use synthetic packets: SYN scans, ARP spoofing and DHCP with hostnames
 - [x] **Guardian live monitoring + device inventory** (v0.6)
 - [x] **Splunk** via HTTP Event Collector, with a network + host brute-force correlation (v0.9)
 - [ ] Daily SOC briefing built from Splunk searches
+- [x] **Per-network profiles** + Evil Twin detection (T1557.004) (v0.10)
 - [x] **Brute force / password guessing (T1110)** with two-speed detection and escalation (v0.7)
 - [x] **SOC command-center HUD** with a hardened local server (v0.8)
 - [ ] More detections: cleartext credentials (T1040), SYN flood (T1498), DNS tunneling (T1071.004), beaconing

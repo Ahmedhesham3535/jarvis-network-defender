@@ -135,7 +135,7 @@ class CoreTests(unittest.TestCase):
     def test_snapshot_is_json_ready(self):
         snap = self.core.snapshot()
         json.dumps(snap)
-        self.assertEqual([m["id"] for m in snap["mitre"]], ["T1046", "T1018", "T1110", "T1557.002", "T1200"])
+        self.assertEqual([m["id"] for m in snap["mitre"]], ["T1046", "T1018", "T1110", "T1557.002", "T1200", "T1557.004"])
         self.assertEqual(snap["threat"]["level"], "green")
         self.assertEqual(snap["captures"][0]["name"], "real.pcap")
 

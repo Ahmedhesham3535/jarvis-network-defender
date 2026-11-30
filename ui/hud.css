@@ -61,6 +61,13 @@ button, input, select { font: inherit; color: inherit; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
 .panel-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; color: var(--text); }
 .head-note { color: var(--muted); font-size: 13px; }
+.net-profile { display: flex; align-items: center; gap: 8px; margin: -2px 0 4px; font-size: 13px; min-width: 0; }
+.np-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.np-badge { border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; color: var(--muted); white-space: nowrap; }
+.np-badge.trusted { color: var(--phosphor); border-color: rgba(79, 227, 193, .45); }
+.np-badge.learning { color: var(--info); border-color: rgba(89, 199, 242, .45); }
+.np-badge.untrusted { color: var(--low); border-color: rgba(230, 200, 79, .45); }
+#btn-trust { margin-left: auto; padding: 2px 10px; font-size: 12px; }
 
 /* ---------- top bar ---------- */
 .top { display: flex; align-items: center; gap: 22px; padding: 0 4px; }
@@ -225,3 +232,5 @@ select { background: var(--panel-2); border: 1px solid var(--line-strong); borde
   .mitre li { padding: 2px 0; }
   .mitre-panel .panel-head, .traffic-panel .panel-head { margin-bottom: 4px; }
 }
+
+[hidden] { display: none !important; }
